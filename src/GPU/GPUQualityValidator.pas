@@ -275,14 +275,24 @@ begin
 end;
 
 function THistogramComparator.ExtractHistogramFromImage(const Image: TImageData): TChannelHistogram;
+var
+  X, Y: Integer;
+  Pixel: LongWord;
 begin
-  { STUB: Implementation Days 8-9 }
-  { 1. Allocate histogram bins }
-  { 2. Iterate through pixels }
-  { 3. Extract R, G, B, A channels }
-  { 4. Update histogram bins }
-  { 5. Return channel histogram }
   FillChar(Result, SizeOf(Result), 0);
+
+  for Y := 0 to Image.Height - 1 do
+  begin
+    for X := 0 to Image.Width - 1 do
+    begin
+      Pixel := Image.PixelData[Y * Image.Width + X];
+      
+      Inc(Result.Red[(Pixel shr 16) and $FF]);
+      Inc(Result.Green[(Pixel shr 8) and $FF]);
+      Inc(Result.Blue[Pixel and $FF]);
+      Inc(Result.Alpha[(Pixel shr 24) and $FF]);
+    end;
+  end;
 end;
 
 function THistogramComparator.HistogramsMatch(const Threshold: Double = 0.85): Boolean;
@@ -291,41 +301,95 @@ begin
 end;
 
 procedure THistogramComparator.CalculateHistogramIntersection;
+var
+  i: Integer;
+  Intersection: Double;
+  H1Sum, H2Sum: Int64;
 begin
-  { STUB: Days 8-9 Implementation }
-  { Histogram intersection (Bhattacharyya coefficient) }
-  { Formula: sum(sqrt(H1[i] * H2[i])) / sum(H1[i]) }
-  { Result should be 0 (no overlap) to 1 (perfect match) }
-  FComparison.Intersection := 0.0;
+  Intersection := 0.0;
+  H1Sum := 0;
+  H2Sum := 0;
+
+  for i := 0 to 255 do
+  begin
+    Intersection := Intersection + Sqrt(FCPUHistogram.Red[i] * FGPUHistogram.Red[i]);
+    H1Sum := H1Sum + FCPUHistogram.Red[i];
+    H2Sum := H2Sum + FGPUHistogram.Red[i];
+  end;
+
+  if (H1Sum > 0) and (H2Sum > 0) then
+    FComparison.Intersection := Intersection / Sqrt(H1Sum * H2Sum)
+  else
+    FComparison.Intersection := 0.0;
 end;
 
 procedure THistogramComparator.CalculateChiSquaredStatistic;
+var
+  i: Integer;
+  H1, H2: Int64;
 begin
-  { STUB: Days 8-9 Implementation }
-  { Chi-squared test for histogram distributions }
-  { Formula: sum((H1[i] - H2[i])^2 / (H1[i] + H2[i])) }
-  { Lower values indicate similar distributions }
   FComparison.ChiSquaredStatistic := 0.0;
+
+  for i := 0 to 255 do
+  begin
+    H1 := FCPUHistogram.Red[i];
+    H2 := FGPUHistogram.Red[i];
+    
+    if (H1 + H2) > 0 then
+      FComparison.ChiSquaredStatistic :=
+        FComparison.ChiSquaredStatistic +
+        (Sqr(H1 - H2) / (H1 + H2));
+  end;
 end;
 
 procedure THistogramComparator.CalculateKLDivergence;
+var
+  i: Integer;
+  P, Q: Double;
+  H1Sum, H2Sum: Int64;
 begin
-  { STUB: Days 8-9 Implementation }
-  { Kullback-Leibler divergence (relative entropy) }
-  { Formula: sum(P[i] * log(P[i] / Q[i])) }
-  { Measures difference between probability distributions }
-  { Lower values indicate similar distributions }
   FComparison.KullbackLeibler := 0.0;
+  H1Sum := 0;
+  H2Sum := 0;
+
+  for i := 0 to 255 do
+  begin
+    H1Sum := H1Sum + FCPUHistogram.Red[i];
+    H2Sum := H2Sum + FGPUHistogram.Red[i];
+  end;
+
+  if (H1Sum > 0) and (H2Sum > 0) then
+  begin
+    for i := 0 to 255 do
+    begin
+      P := FCPUHistogram.Red[i] / H1Sum;
+      Q := FGPUHistogram.Red[i] / H2Sum;
+      
+      if (P > 1e-10) and (Q > 1e-10) then
+        FComparison.KullbackLeibler :=
+          FComparison.KullbackLeibler + P * Ln(P / Q);
+    end;
+  end;
 end;
 
 procedure THistogramComparator.CompareBins;
+var
+  i: Integer;
+  Diff: Int64;
+  TotalDiff: Int64;
 begin
-  { STUB: Days 8-9 Implementation }
-  { 1. Compare individual histogram bins }
-  { 2. Find maximum bin difference }
-  { 3. Calculate average bin difference }
-  { 4. Update FComparison.MaxBinDifference }
-  { 5. Update FComparison.MeanBinDifference }
+  FComparison.MaxBinDifference := 0;
+  TotalDiff := 0;
+
+  for i := 0 to 255 do
+  begin
+    Diff := Abs(FCPUHistogram.Red[i] - FGPUHistogram.Red[i]);
+    if Diff > FComparison.MaxBinDifference then
+      FComparison.MaxBinDifference := Diff;
+    TotalDiff := TotalDiff + Diff;
+  end;
+
+  FComparison.MeanBinDifference := TotalDiff / 256;
 end;
 
 { TQualityValidator }
