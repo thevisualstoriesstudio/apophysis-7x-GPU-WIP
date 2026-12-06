@@ -3,7 +3,7 @@ unit GPURenderingCheckpoint;
 interface
 
 uses
-  SysUtils,
+  SysUtils, Windows,
   GPUError,
   GPUMemory,
   GPUHistogramAccumulation;
@@ -26,9 +26,6 @@ type
   end;
 
   IGPURenderingCheckpoint = interface
-    function Create(CheckpointID: TCheckpointID; IterationsCompleted: Int64;
-      TotalIterations: Int64): Boolean;
-    
     function SaveHistogramState(HistogramBuffer: IGPUBuffer): Boolean;
     function SaveRNGState(const RNGState: TRNGState): Boolean;
     function SaveFlameParameters(FlameParamsBuffer: IGPUBuffer): Boolean;

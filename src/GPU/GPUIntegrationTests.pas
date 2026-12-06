@@ -3,7 +3,7 @@ unit GPUIntegrationTests;
 interface
 
 uses
-  SysUtils,
+  SysUtils, Windows,
   GPUError,
   GPUDevice,
   GPUMemory,

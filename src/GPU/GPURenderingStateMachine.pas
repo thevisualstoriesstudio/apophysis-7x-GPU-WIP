@@ -3,7 +3,7 @@ unit GPURenderingStateMachine;
 interface
 
 uses
-  SysUtils,
+  SysUtils, Windows,
   GPUError,
   GPUIntegration,
   GPURenderingCheckpoint;
