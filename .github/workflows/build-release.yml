@@ -78,7 +78,7 @@ jobs:
           Write-Host $($info | ConvertTo-Json)
       
       - name: Upload build info
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
           name: build-info
           path: build-info.json
@@ -204,14 +204,14 @@ jobs:
           cat BUILD_REPORT.md
       
       - name: Upload source package
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
           name: source-package
           path: Apophysis7X-GPU-BuildSource.tar.gz
           retention-days: 90
       
       - name: Upload build report
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
           name: build-report
           path: BUILD_REPORT.md
@@ -231,7 +231,7 @@ jobs:
         uses: actions/checkout@v4
       
       - name: Download artifacts
-        uses: actions/download-artifact@v3
+        uses: actions/download-artifact@v4
         with:
           path: artifacts/
       
@@ -447,7 +447,7 @@ jobs:
           cat FINAL_STATUS.txt
       
       - name: Upload final status
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
           name: workflow-status
           path: FINAL_STATUS.txt
