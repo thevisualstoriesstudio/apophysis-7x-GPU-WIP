@@ -184,12 +184,12 @@ end;
 procedure TGPUDevice.LogCapabilities;
 begin
   WriteLn('[GPU] Device Capabilities:');
-  WriteLn(Format('  - Compute Shader Support: %s', [BoolToStr(FCapabilities.HasComputeShader, 'Yes', 'No')]));
+  WriteLn(Format('  - Compute Shader Support: %s', [IfThen(FCapabilities.HasComputeShader, 'Yes', 'No')]));
   WriteLn(Format('  - Max Compute Version: %s', [FCapabilities.MaxComputeShaderVersion]));
   WriteLn(Format('  - Max Threads per Group: %d', [FCapabilities.MaxThreadsPerGroup]));
   WriteLn(Format('  - Total GPU Memory: %.2f MB', [FCapabilities.TotalGPUMemory / 1024 / 1024]));
   WriteLn(Format('  - Available GPU Memory: %.2f MB', [FCapabilities.AvailableGPUMemory / 1024 / 1024]));
-  WriteLn(Format('  - Double Precision Support: %s', [BoolToStr(FCapabilities.SupportsDoublePrecision, 'Yes', 'No')]));
+  WriteLn(Format('  - Double Precision Support: %s', [IfThen(FCapabilities.SupportsDoublePrecision, 'Yes', 'No')]));
 end;
 
 end.
