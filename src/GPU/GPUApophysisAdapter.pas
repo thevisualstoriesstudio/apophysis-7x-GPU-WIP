@@ -42,7 +42,7 @@ unit GPUApophysisAdapter;
 interface
 
 uses
-  Windows, SysUtils, Classes, Generics.Collections,
+  Windows, SysUtils, Classes, Math, Generics.Collections,
   GPUProgressiveRenderer, GPUDevice, GPUMemory, GPUIntegration,
   GPUHistogramAccumulation, GPURenderingStateMachine;
 
@@ -133,6 +133,7 @@ type
     FDeviceSelection: TGPUDeviceSelection;
     FGPUAvailable: Boolean;
     FCurrentDeviceInfo: TGPUDeviceInfo;
+    FAvailableDevices: TArray<TGPUDeviceInfo>;
     FProgressiveRenderer: TProgressiveGPURenderer;
     FQualityValidator: Pointer;  { TQualityValidator (defined in Phase 5 day 3-4) }
     FPerformanceProfiler: Pointer; { TPerformanceProfiler (defined in Phase 5 day 3-4) }
@@ -143,7 +144,7 @@ type
     { STUB METHODS - Implementation Days 6-7 }
     procedure InitializeGPUDevice;
     procedure DetectAvailableGPUDevices;
-    procedure SelectOptimalGPUDevice;
+    procedure SelectGPUDevice;
     procedure ValidateGPUCapabilities;
 
   public
@@ -285,11 +286,6 @@ begin
   except
     SetLength(FAvailableDevices, 0);
   end;
-end;
-  { 5. Store available device list }
-  { Integration points: }
-  {   - Use Windows DirectX enumeration }
-  {   - Use TGPUDevice.QueryDeviceInfo from GPUDevice.pas }
 end;
 
 procedure TGPUApophysisAdapter.SelectGPUDevice;
@@ -651,8 +647,6 @@ function TGPUApophysisAdapter.IsQualityAcceptable(const SSIM: Double): Boolean;
 begin
   Result := SSIM >= FQualityThreshold;
 end;
-
-end.
 
 { Helper function to populate device info from capabilities }
 function PopulateDeviceInfo(DeviceID: Integer;
