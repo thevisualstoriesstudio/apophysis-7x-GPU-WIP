@@ -37,6 +37,8 @@ jobs:
           Write-Host "🔍 Checking for Delphi installations..."
           
           $delphiVersions = @(
+            @{path="C:\Program Files\Embarcadero\Studio\23.0"; name="RAD Studio 13 CE (23.0)"},
+            @{path="C:\Program Files (x86)\Embarcadero\Studio\23.0"; name="RAD Studio 13 CE (23.0) x86"},
             @{path="C:\Program Files (x86)\Embarcadero\Studio\20.0"; name="Delphi 10.3 (20.0)"},
             @{path="C:\Program Files (x86)\Embarcadero\Studio\19.0"; name="Delphi 10.2 (19.0)"},
             @{path="C:\Program Files (x86)\Embarcadero\Studio\18.0"; name="Delphi 10.1 (18.0)"},
@@ -59,9 +61,9 @@ jobs:
             Write-Host ""
             Write-Host "GitHub-hosted runners do not include Delphi."
             Write-Host "Options to build:"
-            Write-Host "1. Use self-hosted runner with Delphi installed"
-            Write-Host "2. Install Delphi on this runner (requires license)"
-            Write-Host "3. Download source and build locally on Windows"
+            Write-Host "1. Use self-hosted runner with RAD Studio 13 CE installed"
+            Write-Host "2. Install RAD Studio 13 CE on Windows machine"
+            Write-Host "3. Download source package and build locally on Windows"
           }
       
       - name: Save build info
