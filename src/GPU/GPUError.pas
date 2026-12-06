@@ -3,7 +3,7 @@ unit GPUError;
 interface
 
 uses
-  SysUtils;
+  Windows, SysUtils;
 
 type
   EGPUException = class(Exception);
@@ -58,9 +58,7 @@ begin
   case HR of
     S_OK: Result := gcSuccess;
     E_NOINTERFACE, E_NOTIMPL: Result := gcDeviceNotAvailable;
-    E_OUTOFMEMORY: Result := gcMemoryAllocationFailed;
-    DXGI_ERROR_DEVICE_LOST: Result := gcDeviceLost;
-    D3DERR_INVALIDCALL: Result := gcComputeFailed;
+    E_INVALIDARG, E_OUTOFMEMORY: Result := gcMemoryAllocationFailed;
   else
     Result := gcUnknownError;
   end;
@@ -74,8 +72,6 @@ begin
     E_OUTOFMEMORY: Result := 'Out of memory';
     E_NOINTERFACE: Result := 'Interface not available';
     E_NOTIMPL: Result := 'Not implemented';
-    DXGI_ERROR_DEVICE_LOST: Result := 'GPU device lost';
-    D3DERR_INVALIDCALL: Result := 'Invalid DirectX call';
   else
     Result := Format('Unknown error (0x%08X)', [HR]);
   end;
