@@ -115,7 +115,7 @@ begin
     Exit;
   end;
   
-  if Width = 0 or Height = 0 then
+  if (Width = 0) or (Height = 0) then
   begin
     WriteLn('[GPU Histogram Accumulator] Invalid dimensions');
     Exit;
@@ -137,7 +137,7 @@ begin
     Exit;
   end;
   
-  if FHistogramBuffer.MapMemory <> gmbSuccess then
+  if not FHistogramBuffer.MapBuffer then
   begin
     WriteLn('[GPU Histogram Accumulator] Failed to map histogram buffer');
     FMemoryManager.ReleaseBuffer(FHistogramBuffer);
@@ -164,7 +164,7 @@ begin
   WriteLn('[GPU Histogram Accumulator] Shutting down...');
   
   try
-    FHistogramBuffer.UnmapMemory;
+    FHistogramBuffer.UnmapBuffer;
     FMemoryManager.ReleaseBuffer(FHistogramBuffer);
     FHistogramBuffer := nil;
     FTotalAccumulatedIterations := 0;
@@ -195,7 +195,7 @@ begin
   WriteLn('[GPU Histogram Accumulator] Resetting histogram...');
   
   try
-    DataPtr := FHistogramBuffer.GetMappedPointer;
+    DataPtr := FHistogramBuffer.GetHostPtr;
     
     if DataPtr <> nil then
     begin
@@ -207,7 +207,7 @@ begin
     end
     else
     begin
-      WriteLn('[GPU Histogram Accumulator] Failed to get mapped pointer');
+      WriteLn('[GPU Histogram Accumulator] Failed to get host pointer');
       Result := False;
     end;
   except
