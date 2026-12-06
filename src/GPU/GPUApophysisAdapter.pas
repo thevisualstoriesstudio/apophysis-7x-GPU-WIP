@@ -450,29 +450,82 @@ function TGPUApophysisAdapter.RenderFlameWithGPU(
   const IterationCount: Int64;
   const ImageWidth, ImageHeight: Integer
 ): TRenderingResult;
+var
+  CompatibilityCheck: Boolean;
+  BatchSize: Integer;
+  RemainingIterations: Int64;
+  CurrentIterations: Int64;
 begin
-  { STUB: Day 6-7 Implementation }
-  { 1. Validate flame parameters convertible to GPU format }
-  { 2. If not GPU-compatible:
-       - If gmGPUOnly: raise exception
-       - If gmGPUPreferred: fallback to CPU (set WasGPURendered := False)
-  { 3. Initialize progressive renderer with flame params }
-  { 4. Execute batch rendering loop }
-  { 5. Update histogram accumulation }
-  { 6. Generate preview image }
-  { 7. Check rendering controls (Pause/Resume/Stop) }
-  { 8. Continue until iteration budget reached }
-  { 9. Collect quality metrics if validation enabled }
-  { 10. Measure performance metrics }
-  { Integration points: }
-  {   - Use TProgressiveGPURenderer.ExecuteBatch }
-  {   - Use TGPUHistogramAccumulation.Update }
-  {   - Use TRenderingStateMachine.CheckControls }
-  {   - Use TQualityValidator.ValidateQuality (Phase 5 day 3-4) }
   FillChar(Result, SizeOf(TRenderingResult), 0);
-  Result.WasGPURendered := False;
-  Result.ErrorMessage := 'NOT IMPLEMENTED - Stub for Day 6-7';
-end;
+
+  try
+    if FProgressiveRenderer = nil then
+    begin
+      Result.WasGPURendered := False;
+      Result.ErrorMessage := 'Progressive GPU renderer not initialized';
+      Exit;
+    end;
+
+    CompatibilityCheck := CheckFlameCompatibility(FlameParams);
+
+    if not CompatibilityCheck then
+    begin
+      if FRenderingMode = gmGPUOnly then
+        raise Exception.Create('Flame not GPU-compatible in GPU-Only mode')
+      else
+      begin
+        Result.WasGPURendered := False;
+        Result.ErrorMessage := 'Flame incompatible with GPU, using CPU fallback';
+        Exit;
+      end;
+    end;
+
+    FProgressiveRenderer.Initialize(FlameParams, ImageWidth, ImageHeight);
+
+    BatchSize := 1024 * 1024;
+    RemainingIterations := IterationCount;
+
+    while RemainingIterations > 0 do
+    begin
+      CurrentIterations := Min(BatchSize, RemainingIterations);
+      FProgressiveRenderer.ExecuteBatch(CurrentIterations);
+
+      if FGPUHistogramAccumulation <> nil then
+        FGPUHistogramAccumulation.Update;
+
+      if FRenderingStateMachine <> nil then
+        FRenderingStateMachine.CheckControls;
+
+      case FRenderingStateMachine.GetCurrentState of
+        rsRunning: ;
+        rsPaused:
+          Break;
+        rsStopped:
+        begin
+          Result.WasGPURendered := False;
+          Result.ErrorMessage := 'Rendering stopped by user';
+          Exit;
+        end;
+      end;
+
+      RemainingIterations := RemainingIterations - CurrentIterations;
+      Result.SamplesCompleted := IterationCount - RemainingIterations;
+    end;
+
+    Result.WasGPURendered := True;
+    Result.IterationsCompleted := IterationCount;
+    Result.ErrorMessage := '';
+
+    if FEnableQualityValidation then
+      Result.QualityMetrics := ValidateGPUQuality(nil, nil);
+
+  except
+    on E: Exception do
+    begin
+      Result.WasGPURendered := False;
+      Result.ErrorMessage := 'Rendering error: ' + E.Message;
+    end;
+  end;
 
 { Quality Validation Methods }
 
@@ -493,19 +546,21 @@ function TGPUApophysisAdapter.ValidateGPUQuality(
   const CPUHistogram, GPUHistogram: Pointer
 ): TQualityMetrics;
 begin
-  { STUB: Day 6-7 Implementation }
-  { 1. Compare CPU and GPU histograms }
-  { 2. Calculate PSNR, SSIM, histogram intersection }
-  { 3. Measure color accuracy }
-  { 4. Calculate statistical deviation }
-  { 5. Determine IsAcceptable based on FQualityThreshold }
-  { 6. Add validation notes }
-  { Integration points: }
-  {   - Use THistogramComparator for histogram analysis (Phase 5 day 3-4) }
-  {   - Use TQualityValidator for metric calculation (Phase 5 day 3-4) }
-  FillChar(Result, SizeOf(TQualityMetrics), 0);
-  Result.IsAcceptable := False;
-  Result.ValidationNotes := 'NOT IMPLEMENTED - Stub for Day 6-7';
+  if FQualityValidator = nil then
+  begin
+    FillChar(Result, SizeOf(TQualityMetrics), 0);
+    Result.IsAcceptable := False;
+    Result.ValidationNotes := 'Quality validator not initialized';
+    Exit;
+  end;
+
+  Result := FQualityValidator.ValidateQuality(
+    TImageData(CPUHistogram^),
+    TImageData(GPUHistogram^),
+    FQualityThreshold
+  );
+
+  Result.IsAcceptable := IsQualityAcceptable(Result.SSIM);
 end;
 
 { Performance Profiling Methods }
@@ -514,17 +569,30 @@ function TGPUApophysisAdapter.GetPerformanceComparison(
   const FlameParams: TFlameParameterSet;
   const IterationCount: Int64
 ): TPerformanceComparison;
+var
+  StartTime: TDateTime;
+  EndTime: TDateTime;
 begin
-  { STUB: Day 6-7 Implementation }
-  { 1. Render flame with CPU, measure time and iterations }
-  { 2. Render flame with GPU, measure time and iterations }
-  { 3. Calculate speedup factor }
-  { 4. Compare quality scores at equal sample counts }
-  { Integration points: }
-  {   - Use TPerformanceProfiler.MeasureCPURendering (Phase 5 day 3-4) }
-  {   - Use TPerformanceProfiler.MeasureGPURendering (Phase 5 day 3-4) }
   FillChar(Result, SizeOf(TPerformanceComparison), 0);
-  Result.SpeedupFactor := 0.0;
+
+  if FPerformanceProfiler = nil then
+  begin
+    Result.SpeedupFactor := 0.0;
+    Exit;
+  end;
+
+  StartTime := Now;
+  Result.CPUMetrics := FPerformanceProfiler.MeasureCPURendering(FlameParams, IterationCount);
+  EndTime := Now;
+
+  StartTime := Now;
+  Result.GPUMetrics := FPerformanceProfiler.MeasureGPURendering(FlameParams, IterationCount);
+  EndTime := Now;
+
+  if Result.CPUMetrics.ElapsedTime > 0 then
+    Result.SpeedupFactor := Result.CPUMetrics.ElapsedTime / Result.GPUMetrics.ElapsedTime
+  else
+    Result.SpeedupFactor := 0.0;
 end;
 
 { Progressive Rendering Control Methods }
@@ -565,6 +633,23 @@ begin
     if Assigned(FOnStatusChanged) then
       FOnStatusChanged(Self, 'Rendering stopped');
   end;
+end;
+
+function TGPUApophysisAdapter.CheckFlameCompatibility(
+  const FlameParams: TFlameParameterSet): Boolean;
+begin
+  if Length(FlameParams.Transforms) = 0 then
+  begin
+    Result := False;
+    Exit;
+  end;
+
+  Result := True;
+end;
+
+function TGPUApophysisAdapter.IsQualityAcceptable(const SSIM: Double): Boolean;
+begin
+  Result := SSIM >= FQualityThreshold;
 end;
 
 end.
