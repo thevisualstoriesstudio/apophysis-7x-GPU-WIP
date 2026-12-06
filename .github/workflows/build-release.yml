@@ -57,7 +57,7 @@ jobs:
           if (-not $found) {
             Write-Host "❌ Delphi not found on this runner"
             Write-Host ""
-            Write-Host "GitHub-hosted runners don't include Delphi."
+            Write-Host "GitHub-hosted runners do not include Delphi."
             Write-Host "Options to build:"
             Write-Host "1. Use self-hosted runner with Delphi installed"
             Write-Host "2. Install Delphi on this runner (requires license)"
