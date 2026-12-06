@@ -22,6 +22,8 @@ type
     scfSkipValidation
   );
 
+  TShaderCompilationFlagSet = set of TShaderCompilationFlags;
+
   IGPUShader = interface
     function GetShaderType: TShaderType;
     function GetCompiledBytecode: Pointer;
@@ -45,13 +47,13 @@ type
     function GetBytecodeSize: Cardinal;
     function IsCompiled: Boolean;
     
-    function Compile(Flags: set of TShaderCompilationFlags): Boolean;
+    function Compile(Flags: TShaderCompilationFlagSet): Boolean;
     procedure ReleaseCompiledBytecode;
   end;
 
   IGPUShaderCompiler = interface
     function CompileShader(ShaderType: TShaderType; const SourceCode: string; 
-      Flags: set of TShaderCompilationFlags): IGPUShader;
+      Flags: TShaderCompilationFlagSet): IGPUShader;
     function GetCompiledShader(ShaderType: TShaderType): IGPUShader;
     function ReleaseShader(Shader: IGPUShader): Boolean;
   end;
@@ -67,7 +69,7 @@ type
     destructor Destroy; override;
     
     function CompileShader(ShaderType: TShaderType; const SourceCode: string;
-      Flags: set of TShaderCompilationFlags): IGPUShader;
+      Flags: TShaderCompilationFlagSet): IGPUShader;
     function GetCompiledShader(ShaderType: TShaderType): IGPUShader;
     function ReleaseShader(Shader: IGPUShader): Boolean;
   end;
@@ -125,7 +127,7 @@ begin
   Result := FCompiled;
 end;
 
-function TGPUShader.Compile(Flags: set of TShaderCompilationFlags): Boolean;
+function TGPUShader.Compile(Flags: TShaderCompilationFlagSet): Boolean;
 begin
   Result := False;
   
@@ -218,7 +220,7 @@ begin
 end;
 
 function TGPUShaderCompiler.CompileShader(ShaderType: TShaderType; const SourceCode: string;
-  Flags: set of TShaderCompilationFlags): IGPUShader;
+  Flags: TShaderCompilationFlagSet): IGPUShader;
 var
   Shader: TGPUShader;
   ActualSource: string;
