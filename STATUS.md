@@ -606,3 +606,39 @@ This STATUS.md should be updated:
 **Next Review:** After Phase 2 begins  
 **Project Start:** 2026-12-06  
 **Target Completion:** 2026-12-20 to 2026-12-31
+
+---
+
+## DISCOVERY: Alternative Codeberg Repository
+
+**Date:** Current Session  
+**Status:** NOTED FOR FUTURE COMPARISON
+
+### Finding
+The reference upstream repository at https://codeberg.org/xyrus02/apophysis-7x contains more recent updates with enhanced thread limit handling.
+
+### Decision
+**Continue Phase 3 on current fork**, then perform detailed comparison and potential rebase after Phase 3 completion.
+
+### Rationale
+- Phase 0-1 foundation is solid on current codebase
+- Phase 3 implementation plan already established
+- Rebase mid-implementation risks introducing merge conflicts
+- Better to have working GPU implementation first, then merge upstream improvements
+- Clear separation: GPU features → then upstream sync
+
+### Next Actions (Post-Phase 3)
+1. Detailed code comparison (thread limits, rendering pipeline, memory management)
+2. Identify improvements from Codeberg version
+3. Evaluate rebase strategy
+4. Merge compatible improvements
+5. Update compatibility matrix if needed
+
+### Files to Review (Codeberg)
+- Thread management and pool sizing
+- Rendering pipeline optimizations
+- Memory allocation strategies
+- RNG handling across threads
+
+**Status:** DEFERRED TO PHASE 5-6 (Post-GPU Implementation)
+
