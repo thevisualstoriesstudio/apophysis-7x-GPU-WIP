@@ -3,7 +3,7 @@ unit GPURenderingStateMachine;
 interface
 
 uses
-  SysUtils, Windows,
+  SysUtils, Windows, StrUtils,
   GPUError,
   GPUIntegration,
   GPURenderingCheckpoint;
@@ -412,9 +412,9 @@ begin
     '  Iterations: %d / %d%s' +
     '  Checkpoints: %d',
     [sLineBreak,
-     BoolToStr(FIsRendering, 'Yes', 'No'), sLineBreak,
-     BoolToStr(FIsPaused, 'Yes', 'No'), sLineBreak,
-     BoolToStr(FIsStopped, 'Yes', 'No'), sLineBreak,
+     IfThen(FIsRendering, 'Yes', 'No'), sLineBreak,
+     IfThen(FIsPaused, 'Yes', 'No'), sLineBreak,
+     IfThen(FIsStopped, 'Yes', 'No'), sLineBreak,
      FIterationsCompleted, FMaxIterations, sLineBreak,
      FCheckpointManager.GetCheckpointCount]);
   
