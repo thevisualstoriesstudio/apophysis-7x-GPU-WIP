@@ -262,7 +262,7 @@ begin
   Item.SetString(SR);
   NewSR := Item.StringRec;
   Item.FID := NextUniqueID;
-  FById.Add(Item);
+  FByID.Add(Item);
   Item.FFrequency := 1;
 
   // debug:
@@ -278,7 +278,7 @@ end;
 
 function TsdStringTable.ById(index: integer): TsdRefString;
 begin
-  Result := FById[Index];
+  Result := FByID[Index];
 end;
 
 procedure TsdStringTable.Clear;
@@ -305,7 +305,7 @@ begin
   if AItem.FFrequency = 0 then
   begin
     // We must remove it
-    FById.Delete(ByIdIndex);
+    FByID.Delete(ByIdIndex);
     Res := FBySR.IndexOfSR(AItem.StringRec, BySRIndex);
     assert(Res = True);
     FBySR.Delete(BySRIndex);
@@ -318,10 +318,10 @@ var
   BySRIndex: integer;
   Res: boolean;
 begin
-  Item := FById[ByIdIndex];
+  Item := FByID[ByIdIndex];
   if Item = nil then
     exit;
-  FById.Delete(ByIdIndex);
+  FByID.Delete(ByIdIndex);
   Res := FBySR.IndexOfSR(Item.StringRec, BySRIndex);
   assert(Res = True);
   FBySR.Delete(BySRIndex);
@@ -364,7 +364,7 @@ begin
   // Find the ID
   if FByID.IndexOfID(ID, Index) then
   begin
-    Item := FById[Index];
+    Item := FByID[Index];
     Count := Item.FCharCount;
     SetLength(Result, Count);
     Move(Item.FFirst^, Result[1], Count);
@@ -376,7 +376,7 @@ end;
 
 function TsdStringTable.NextUniqueID: integer;
 begin
-  if FById.Count = 0 then
+  if FByID.Count = 0 then
     Result := 1
   else
     Result := FByID[FByID.Count - 1].FID + 1;
@@ -419,7 +419,7 @@ begin
   if (ID > 0) and FByID.IndexOfID(ID, ByIdIndex) then
   begin
     // Is the string still the same?
-    Item := FById[ByIdIndex];
+    Item := FByID[ByIdIndex];
     if Item.CompareToSR(SR) = 0 then
       exit;
     // The string changed..
