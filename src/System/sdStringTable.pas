@@ -376,11 +376,16 @@ begin
 end;
 
 function TsdStringTable.NextUniqueID: integer;
+var
+  LastItem: TsdRefString;
 begin
   if FByID.Count = 0 then
     Result := 1
   else
-    Result := FByID[FByID.Count - 1].ID + 1;
+  begin
+    LastItem := FByID[FByID.Count - 1] as TsdRefString;
+    Result := LastItem.ID + 1;
+  end;
 end;
 
 procedure TsdStringTable.SaveToFile(const AFileName: string);
