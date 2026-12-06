@@ -334,28 +334,60 @@ begin
 end;
 
 procedure TGPUApophysisAdapter.ValidateGPUCapabilities;
+const
+  MIN_GPU_MEMORY_MB = 2048;
+var
+  Capabilities: TGPUDeviceCapabilities;
+  AvailableMemory: Int64;
 begin
-  { STUB: Day 6-7 Implementation }
-  { 1. Check for DirectX 11 compute shader support }
-  { 2. Verify minimum memory (2GB required) }
-  { 3. Check for required shader capabilities }
-  { 4. Validate that GPU device matches HLSL requirements }
-  { 5. Set FGPUAvailable based on validation result }
-  { 6. Store failure reason in FFallbackReason if validation fails }
-  { Integration points: }
-  {   - Use TGPUDevice.SupportsComputeShaders from GPUDevice.pas }
-  {   - Use TGPUDevice.GetAvailableMemory from GPUDevice.pas }
-  {   - Use TGPUDevice.GetDeviceCapabilities from GPUDevice.pas }
+  if FGPUDevice = nil then
+  begin
+    FGPUAvailable := False;
+    FFallbackReason := 'GPU device not initialized';
+    Exit;
+  end;
+
+  try
+    if not FGPUDevice.SupportsComputeShaders then
+    begin
+      FGPUAvailable := False;
+      FFallbackReason := 'GPU does not support compute shaders';
+      Exit;
+    end;
+
+    AvailableMemory := FGPUDevice.GetAvailableMemory;
+    if AvailableMemory < (MIN_GPU_MEMORY_MB * 1024 * 1024) then
+    begin
+      FGPUAvailable := False;
+      FFallbackReason := Format('Insufficient GPU memory: %dMB (need %dMB)',
+        [AvailableMemory div (1024 * 1024), MIN_GPU_MEMORY_MB]);
+      Exit;
+    end;
+
+    Capabilities := FGPUDevice.GetDeviceCapabilities;
+    if Capabilities.DirectXVersion < 11 then
+    begin
+      FGPUAvailable := False;
+      FFallbackReason := Format('DirectX 11+ required (found %d)',
+        [Capabilities.DirectXVersion]);
+      Exit;
+    end;
+
+    FGPUAvailable := True;
+  except
+    on E: Exception do
+    begin
+      FGPUAvailable := False;
+      FFallbackReason := 'Capability check failed: ' + E.Message;
+    end;
+  end;
 end;
 
 { Device Management Methods }
 
 function TGPUApophysisAdapter.GetAvailableGPUDevices: TArray<TGPUDeviceInfo>;
 begin
-  { STUB: Day 6-7 Implementation }
-  { Return array of detected GPU devices }
-  { Integration points: DetectAvailableGPUDevices }
-  SetLength(Result, 0);  { Placeholder }
+  Result := Copy(FAvailableDevices);
 end;
 
 function TGPUApophysisAdapter.GetCurrentDeviceInfo: TGPUDeviceInfo;
@@ -364,21 +396,46 @@ begin
 end;
 
 procedure TGPUApophysisAdapter.SelectDevice(const DeviceID: Integer);
+var
+  i: Integer;
+  Found: Boolean;
 begin
-  { STUB: Day 6-7 Implementation }
-  { 1. Validate DeviceID exists in available devices }
-  { 2. Update FCurrentDeviceInfo with selected device }
-  { 3. Reinitialize progressive renderer }
-  { 4. Trigger SelectOptimalGPUDevice if necessary }
+  Found := False;
+  for i := 0 to Length(FAvailableDevices) - 1 do
+  begin
+    if FAvailableDevices[i].DeviceID = DeviceID then
+    begin
+      FCurrentDeviceInfo := FAvailableDevices[i];
+      Found := True;
+      Break;
+    end;
+  end;
+
+  if not Found then
+    raise Exception.CreateFmt('GPU device %d not found', [DeviceID]);
+
+  if FProgressiveRenderer <> nil then
+    FProgressiveRenderer.SetGPUDevice(DeviceID);
 end;
 
 procedure TGPUApophysisAdapter.SetRenderingMode(const Mode: TGPURenderingMode);
 begin
   FRenderingMode := Mode;
-  { STUB: Day 6-7 Implementation }
-  { 1. If mode = gmGPUOnly and not FGPUAvailable, raise exception }
-  { 2. If mode = gmCPUOnly, disable GPU renderer }
-  { 3. If mode = gmGPUPreferred, ensure GPU initialized }
+
+  case Mode of
+    gmGPUOnly:
+      if not FGPUAvailable then
+        raise Exception.Create('GPU rendering mode selected but GPU not available: ' + FFallbackReason);
+
+    gmCPUOnly:
+      if FProgressiveRenderer <> nil then
+        FProgressiveRenderer.Pause;
+
+    gmGPUPreferred:
+      if FGPUAvailable then
+        if FProgressiveRenderer = nil then
+          InitializeGPUDevice;
+  end;
 end;
 
 function TGPUApophysisAdapter.IsGPUAvailable: Boolean;

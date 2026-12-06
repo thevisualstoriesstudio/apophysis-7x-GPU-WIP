@@ -447,32 +447,156 @@ begin
 end;
 
 function TQualityValidator.CalculateImagePSNR(const Ref, Test: TImageData): Double;
+var
+  MSE: Double;
+  PixelCount: Integer;
+  i: Integer;
+  RefPixel, TestPixel: LongWord;
+  RefR, RefG, RefB, TestR, TestG, TestB: Byte;
+  Diff: Double;
+  SumSquaredError: Double;
+const
+  MAX_PIXEL_VALUE = 255.0;
 begin
-  { STUB: Days 8-9 Implementation }
-  { PSNR = 20 * log10(MAX_VALUE / sqrt(MSE)) }
-  { MAX_VALUE = 255 for 8-bit images }
-  { PSNR >= 20 dB is acceptable }
-  Result := 0.0;
+  if Length(Ref.Pixels) <> Length(Test.Pixels) then
+  begin
+    Result := 0.0;
+    Exit;
+  end;
+
+  PixelCount := Length(Ref.Pixels);
+  if PixelCount = 0 then
+  begin
+    Result := 0.0;
+    Exit;
+  end;
+
+  SumSquaredError := 0.0;
+
+  for i := 0 to PixelCount - 1 do
+  begin
+    RefPixel := Ref.Pixels[i];
+    TestPixel := Test.Pixels[i];
+
+    RefR := (RefPixel shr 16) and $FF;
+    RefG := (RefPixel shr 8) and $FF;
+    RefB := RefPixel and $FF;
+
+    TestR := (TestPixel shr 16) and $FF;
+    TestG := (TestPixel shr 8) and $FF;
+    TestB := TestPixel and $FF;
+
+    Diff := RefR - TestR;
+    SumSquaredError := SumSquaredError + Diff * Diff;
+    Diff := RefG - TestG;
+    SumSquaredError := SumSquaredError + Diff * Diff;
+    Diff := RefB - TestB;
+    SumSquaredError := SumSquaredError + Diff * Diff;
+  end;
+
+  MSE := SumSquaredError / (PixelCount * 3);
+
+  if MSE < 1e-10 then
+    Result := 100.0
+  else
+    Result := 20.0 * Log10(MAX_PIXEL_VALUE / Sqrt(MSE));
 end;
 
 function TQualityValidator.CalculateImageSSIM(const Ref, Test: TImageData): Double;
+var
+  RefMean, TestMean: Double;
+  RefVariance, TestVariance, Covariance: Double;
+  i, j: Integer;
+  WindowSize: Integer;
+  RefSum, TestSum: Double;
+  RefSumSq, TestSumSq, Cov: Double;
+  SSIM: Double;
+  Count: Integer;
+  RefPixel, TestPixel: LongWord;
+  RefVal, TestVal: Double;
+const
+  C1 = 6.5025;
+  C2 = 58.5225;
+  WINDOW_SIZE = 8;
 begin
-  { STUB: Days 8-9 Implementation }
-  { SSIM measures structural similarity index }
-  { SSIM = (2*mu1*mu2 + C1) * (2*sigma12 + C2) / }
-  {        ((mu1^2 + mu2^2 + C1) * (sigma1^2 + sigma2^2 + C2)) }
-  { SSIM >= 0.90 is target for Phase 5 }
-  Result := 0.0;
+  if Length(Ref.Pixels) <> Length(Test.Pixels) then
+  begin
+    Result := 0.0;
+    Exit;
+  end;
+
+  if Length(Ref.Pixels) = 0 then
+  begin
+    Result := 0.0;
+    Exit;
+  end;
+
+  SSIM := 0.0;
+  Count := 0;
+  WindowSize := WINDOW_SIZE;
+
+  i := 0;
+  while i + WindowSize < Length(Ref.Pixels) do
+  begin
+    RefSum := 0.0;
+    TestSum := 0.0;
+    RefSumSq := 0.0;
+    TestSumSq := 0.0;
+    Cov := 0.0;
+
+    for j := 0 to WindowSize - 1 do
+    begin
+      RefPixel := Ref.Pixels[i + j];
+      TestPixel := Test.Pixels[i + j];
+
+      RefVal := ((RefPixel shr 16) and $FF) / 255.0;
+      TestVal := ((TestPixel shr 16) and $FF) / 255.0;
+
+      RefSum := RefSum + RefVal;
+      TestSum := TestSum + TestVal;
+      RefSumSq := RefSumSq + RefVal * RefVal;
+      TestSumSq := TestSumSq + TestVal * TestVal;
+      Cov := Cov + RefVal * TestVal;
+    end;
+
+    RefMean := RefSum / WindowSize;
+    TestMean := TestSum / WindowSize;
+    RefVariance := (RefSumSq / WindowSize) - (RefMean * RefMean);
+    TestVariance := (TestSumSq / WindowSize) - (TestMean * TestMean);
+    Covariance := (Cov / WindowSize) - (RefMean * TestMean);
+
+    SSIM := SSIM + ((2 * RefMean * TestMean + C1) * (2 * Covariance + C2)) /
+      ((RefMean * RefMean + TestMean * TestMean + C1) *
+       (RefVariance + TestVariance + C2));
+
+    Inc(Count);
+    Inc(i, WindowSize);
+  end;
+
+  if Count > 0 then
+    Result := SSIM / Count
+  else
+    Result := 0.0;
 end;
 
 function TQualityValidator.CalculateColorDifference(const Color1, Color2: LongWord): Double;
+var
+  R1, G1, B1, R2, G2, B2: Byte;
+  DR, DG, DB: Double;
 begin
-  { STUB: Days 8-9 Implementation }
-  { Calculate color difference using RGB channels }
-  { Extract R, G, B from both colors }
-  { Calculate Euclidean distance in RGB space }
-  { Normalize to 0-1 range }
-  Result := 0.0;
+  R1 := (Color1 shr 16) and $FF;
+  G1 := (Color1 shr 8) and $FF;
+  B1 := Color1 and $FF;
+
+  R2 := (Color2 shr 16) and $FF;
+  G2 := (Color2 shr 8) and $FF;
+  B2 := Color2 and $FF;
+
+  DR := (R1 - R2) / 255.0;
+  DG := (G1 - G2) / 255.0;
+  DB := (B1 - B2) / 255.0;
+
+  Result := Sqrt(DR * DR + DG * DG + DB * DB) / Sqrt(3.0);
 end;
 
 function TQualityValidator.IsQualityAcceptable(const Metrics: TQualityMetrics): Boolean;
@@ -505,24 +629,100 @@ begin
 end;
 
 procedure TQualityValidator.CalculateColorAccuracy;
+var
+  i: Integer;
+  ColorDiff: Double;
+  TotalDiff: Double;
+  Count: Integer;
+  RefPixel, TestPixel: LongWord;
+  RefA, TestA: Byte;
 begin
-  { STUB: Days 8-9 Implementation }
-  { 1. Compare RGB channels between CPU and GPU images }
-  { 2. Calculate average color difference }
-  { 3. Normalize to 0-1 range (1 = perfect, 0 = worst) }
-  FQualityMetrics.ColorAccuracy := 0.0;
-  FQualityMetrics.AlphaAccuracy := 0.0;
+  if Length(FCPUImage.Pixels) <> Length(FGPUImage.Pixels) then
+  begin
+    FQualityMetrics.ColorAccuracy := 0.0;
+    FQualityMetrics.AlphaAccuracy := 0.0;
+    Exit;
+  end;
+
+  TotalDiff := 0.0;
+  Count := 0;
+  var AlphaDiffSum := 0.0;
+  var AlphaCount := 0;
+
+  for i := 0 to Length(FCPUImage.Pixels) - 1 do
+  begin
+    RefPixel := FCPUImage.Pixels[i];
+    TestPixel := FGPUImage.Pixels[i];
+
+    ColorDiff := CalculateColorDifference(RefPixel, TestPixel);
+    TotalDiff := TotalDiff + ColorDiff;
+    Inc(Count);
+
+    RefA := (RefPixel shr 24) and $FF;
+    TestA := (TestPixel shr 24) and $FF;
+    AlphaDiffSum := AlphaDiffSum + Abs(RefA - TestA) / 255.0;
+    Inc(AlphaCount);
+  end;
+
+  if Count > 0 then
+    FQualityMetrics.ColorAccuracy := 1.0 - (TotalDiff / Count)
+  else
+    FQualityMetrics.ColorAccuracy := 0.0;
+
+  if AlphaCount > 0 then
+    FQualityMetrics.AlphaAccuracy := 1.0 - (AlphaDiffSum / AlphaCount)
+  else
+    FQualityMetrics.AlphaAccuracy := 0.0;
 end;
 
 procedure TQualityValidator.CalculateStatisticalDeviation;
+var
+  i: Integer;
+  SumSquaredError: Double;
+  MaxError: Double;
+  PixelError: Double;
+  Ref, Test: Byte;
+  PixelCount: Integer;
 begin
-  { STUB: Days 8-9 Implementation }
-  { 1. Calculate L2 norm between images }
-  { 2. Normalize by number of pixels }
-  { 3. Express as percentage deviation }
-  FQualityMetrics.StatisticalDeviation := 0.0;
-  FQualityMetrics.MaxPixelError := 0.0;
-  FQualityMetrics.MeanSquaredError := 0.0;
+  if Length(FCPUImage.Pixels) <> Length(FGPUImage.Pixels) then
+  begin
+    FQualityMetrics.StatisticalDeviation := 100.0;
+    FQualityMetrics.MaxPixelError := 255.0;
+    FQualityMetrics.MeanSquaredError := 65025.0;
+    Exit;
+  end;
+
+  PixelCount := Length(FCPUImage.Pixels) * 3;
+  SumSquaredError := 0.0;
+  MaxError := 0.0;
+
+  for i := 0 to Length(FCPUImage.Pixels) - 1 do
+  begin
+    Ref := (FCPUImage.Pixels[i] shr 16) and $FF;
+    Test := (FGPUImage.Pixels[i] shr 16) and $FF;
+    PixelError := Abs(Ref - Test);
+    SumSquaredError := SumSquaredError + PixelError * PixelError;
+    if PixelError > MaxError then
+      MaxError := PixelError;
+
+    Ref := (FCPUImage.Pixels[i] shr 8) and $FF;
+    Test := (FGPUImage.Pixels[i] shr 8) and $FF;
+    PixelError := Abs(Ref - Test);
+    SumSquaredError := SumSquaredError + PixelError * PixelError;
+    if PixelError > MaxError then
+      MaxError := PixelError;
+
+    Ref := FCPUImage.Pixels[i] and $FF;
+    Test := FGPUImage.Pixels[i] and $FF;
+    PixelError := Abs(Ref - Test);
+    SumSquaredError := SumSquaredError + PixelError * PixelError;
+    if PixelError > MaxError then
+      MaxError := PixelError;
+  end;
+
+  FQualityMetrics.MeanSquaredError := SumSquaredError / PixelCount;
+  FQualityMetrics.MaxPixelError := MaxError;
+  FQualityMetrics.StatisticalDeviation := (Sqrt(FQualityMetrics.MeanSquaredError) / 255.0) * 100.0;
 end;
 
 procedure TQualityValidator.DetermineQualityGrade;
@@ -540,10 +740,38 @@ begin
 end;
 
 procedure TQualityValidator.CompileValidationNotes;
+var
+  Notes: string;
 begin
-  { STUB: Days 8-9 Implementation }
-  { Compile detailed validation notes string }
-  FQualityMetrics.ValidationNotes := 'Quality validation not yet implemented';
+  Notes := Format('GPU vs CPU Quality Validation Report'#13#10 +
+    '========================================='#13#10 +
+    'PSNR: %.2f dB (Target: >= 20.0 dB)'#13#10 +
+    'SSIM: %.4f (Target: >= %.2f)'#13#10 +
+    'Quality Grade: %s'#13#10 +
+    'Histogram Intersection: %.4f (Target: >= 0.85)'#13#10 +
+    'Color Accuracy: %.2f%% (RGB Channels)'#13#10 +
+    'Alpha Accuracy: %.2f%% (Alpha Channel)'#13#10 +
+    'Statistical Deviation: %.2f%% (Target: <= 5.0%%)'#13#10 +
+    'Max Pixel Error: %d / 255'#13#10 +
+    'Mean Squared Error: %.2f'#13#10 +
+    'Chi-Squared: %.4f'#13#10 +
+    'KL Divergence: %.4f'#13#10 +
+    'Status: %s',
+    [FQualityMetrics.PSNR,
+     FQualityMetrics.SSIM,
+     FAcceptanceThreshold,
+     FQualityMetrics.QualityGrade,
+     FQualityMetrics.HistogramIntersection,
+     FQualityMetrics.ColorAccuracy * 100.0,
+     FQualityMetrics.AlphaAccuracy * 100.0,
+     FQualityMetrics.StatisticalDeviation,
+     Trunc(FQualityMetrics.MaxPixelError),
+     FQualityMetrics.MeanSquaredError,
+     FComparison.ChiSquaredStatistic,
+     FComparison.KullbackLeibler,
+     IfThen(FQualityMetrics.IsAcceptableQuality, 'PASS', 'REVIEW')]);
+
+  FQualityMetrics.ValidationNotes := Notes;
 end;
 
 { TPerformanceProfiler }
