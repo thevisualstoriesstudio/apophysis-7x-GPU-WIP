@@ -228,45 +228,109 @@ end;
 
 procedure TGPUApophysisAdapter.InitializeGPUDevice;
 begin
-  { STUB: Day 6-7 Implementation }
-  { 1. Create GPU device instance }
-  { 2. Detect available GPU hardware }
-  { 3. Select optimal device based on FDeviceSelection }
-  { 4. Validate GPU capabilities }
-  { 5. Store device info in FCurrentDeviceInfo }
-  { 6. Set FGPUAvailable := True }
-  { Integration points: }
-  {   - Use TGPUDevice.InitializeDevice from GPUDevice.pas }
-  {   - Use TGPUDeviceCapabilities from GPUDevice.pas }
-  {   - Catch exceptions and store in FFallbackReason }
+  try
+    if FGPUDevice = nil then
+      FGPUDevice := TGPUDevice.Create;
+
+    if not FGPUDevice.InitializeDevice then
+    begin
+      FFallbackReason := 'GPU device initialization failed';
+      FGPUAvailable := False;
+      Exit;
+    end;
+
+    DetectAvailableGPUDevices;
+    
+    if Length(FAvailableDevices) = 0 then
+    begin
+      FFallbackReason := 'No compatible GPU devices found';
+      FGPUAvailable := False;
+      Exit;
+    end;
+
+    SelectGPUDevice;
+    FGPUAvailable := True;
+  except
+    on E: Exception do
+    begin
+      FFallbackReason := 'GPU initialization error: ' + E.Message;
+      FGPUAvailable := False;
+    end;
+  end;
 end;
 
 procedure TGPUApophysisAdapter.DetectAvailableGPUDevices;
+var
+  DeviceCapabilities: TGPUDeviceCapabilities;
+  i: Integer;
 begin
-  { STUB: Day 6-7 Implementation }
-  { 1. Query system for all available DirectX 11 devices }
-  { 2. Filter for compute shader support }
-  { 3. Query device capabilities (memory, compute units, etc.) }
-  { 4. Build TGPUDeviceInfo array }
+  if FGPUDevice = nil then Exit;
+
+  SetLength(FAvailableDevices, 0);
+  
+  try
+    FGPUDevice.EnumerateDevices;
+    
+    for i := 0 to FGPUDevice.GetDeviceCount - 1 do
+    begin
+      if FGPUDevice.GetDeviceCapabilities(i, DeviceCapabilities) then
+      begin
+        if DeviceCapabilities.ComputeShaderSupport then
+        begin
+          SetLength(FAvailableDevices, Length(FAvailableDevices) + 1);
+          FAvailableDevices[High(FAvailableDevices)] := PopulateDeviceInfo(i, DeviceCapabilities);
+        end;
+      end;
+    end;
+  except
+    SetLength(FAvailableDevices, 0);
+  end;
+end;
   { 5. Store available device list }
   { Integration points: }
   {   - Use Windows DirectX enumeration }
   {   - Use TGPUDevice.QueryDeviceInfo from GPUDevice.pas }
 end;
 
-procedure TGPUApophysisAdapter.SelectOptimalGPUDevice;
+procedure TGPUApophysisAdapter.SelectGPUDevice;
+var
+  i: Integer;
+  BestIndex: Integer;
+  BestScore: Int64;
+  CurrentScore: Int64;
 begin
-  { STUB: Day 6-7 Implementation }
-  { 1. Based on FDeviceSelection strategy: }
-  {    - gdsAuto: Select device with most memory/compute units }
-  {    - gdsFirstAvailable: Use first detected device }
-  {    - gdsManual: (Already selected by user) }
-  { 2. Update FCurrentDeviceInfo }
-  { 3. Reinitialize progressive renderer with selected device }
-  { Integration points: }
-  {   - Enumerate available devices }
-  {   - Compare device capabilities }
-  {   - Create TProgressiveGPURenderer with selected device }
+  if Length(FAvailableDevices) = 0 then Exit;
+
+  case FDeviceSelection of
+    gdsAuto:
+    begin
+      BestIndex := 0;
+      BestScore := 0;
+      for i := 0 to High(FAvailableDevices) do
+      begin
+        CurrentScore := FAvailableDevices[i].GlobalMemoryBytes +
+                       (FAvailableDevices[i].MaxThreadsPerBlock * 1000);
+        if CurrentScore > BestScore then
+        begin
+          BestScore := CurrentScore;
+          BestIndex := i;
+        end;
+      end;
+      FCurrentDeviceInfo := FAvailableDevices[BestIndex];
+    end;
+
+    gdsFirstAvailable:
+      FCurrentDeviceInfo := FAvailableDevices[0];
+
+    gdsManual:
+      if Length(FAvailableDevices) > 0 then
+        FCurrentDeviceInfo := FAvailableDevices[0];
+  end;
+
+  if FProgressiveRenderer = nil then
+    FProgressiveRenderer := TGPUProgressiveRenderer.Create;
+  
+  FProgressiveRenderer.SetGPUDevice(FCurrentDeviceInfo.DeviceID);
 end;
 
 procedure TGPUApophysisAdapter.ValidateGPUCapabilities;
@@ -418,27 +482,51 @@ end;
 
 procedure TGPUApophysisAdapter.Pause;
 begin
-  { STUB: Day 6-7 Implementation }
-  { 1. Call TProgressiveGPURenderer.Pause }
-  { 2. Preserve accumulated state }
-  { Integration points: TProgressiveGPURenderer.Pause }
+  if Assigned(FProgressiveRenderer) then
+  begin
+    FProgressiveRenderer.Pause;
+    if Assigned(FOnStatusChanged) then
+      FOnStatusChanged(Self, 'Rendering paused');
+  end;
 end;
 
 procedure TGPUApophysisAdapter.Resume;
 begin
-  { STUB: Day 6-7 Implementation }
-  { 1. Call TProgressiveGPURenderer.Resume }
-  { 2. Continue from accumulated state }
-  { Integration points: TProgressiveGPURenderer.Resume }
+  if Assigned(FProgressiveRenderer) then
+  begin
+    FProgressiveRenderer.Resume;
+    if Assigned(FOnStatusChanged) then
+      FOnStatusChanged(Self, 'Rendering resumed');
+  end;
 end;
 
 procedure TGPUApophysisAdapter.Stop;
 begin
-  { STUB: Day 6-7 Implementation }
-  { 1. Call TProgressiveGPURenderer.Stop }
-  { 2. Release GPU resources safely }
-  { 3. Keep partial image available }
-  { Integration points: TProgressiveGPURenderer.Stop }
+  if Assigned(FProgressiveRenderer) then
+  begin
+    FProgressiveRenderer.Stop;
+    if Assigned(FOnStatusChanged) then
+      FOnStatusChanged(Self, 'Rendering stopped');
+  end;
+end;
+
+end.
+
+{ Helper function to populate device info from capabilities }
+function PopulateDeviceInfo(DeviceID: Integer;
+  const Capabilities: TGPUDeviceCapabilities): TGPUDeviceInfo;
+begin
+  Result.DeviceID := DeviceID;
+  Result.VendorName := Capabilities.VendorName;
+  Result.DeviceName := Capabilities.DeviceName;
+  Result.ComputeCapability := Capabilities.ComputeCapability;
+  Result.MaxThreadsPerBlock := Capabilities.MaxThreadsPerBlock;
+  Result.MaxBlocksPerGrid := Capabilities.MaxBlocksPerGrid;
+  Result.GlobalMemoryBytes := Capabilities.GlobalMemoryBytes;
+  Result.SharedMemoryPerBlock := Capabilities.SharedMemoryPerBlock;
+  Result.WarpSize := Capabilities.WarpSize;
+  Result.SupportsDoublePrecision := Capabilities.SupportsDoublePrecision;
+  Result.ComputeShaderSupport := Capabilities.ComputeShaderSupport;
 end;
 
 end.
