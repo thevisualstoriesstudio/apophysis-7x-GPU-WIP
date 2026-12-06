@@ -237,7 +237,7 @@ begin
     Exit;
   end;
   
-  SourcePtr := HistogramBuffer.GetMappedPointer;
+  SourcePtr := HistogramBuffer.GetHostPtr;
   
   if SourcePtr = nil then
   begin
@@ -298,7 +298,7 @@ begin
     Exit;
   end;
   
-  SourcePtr := FlameParamsBuffer.GetMappedPointer;
+  SourcePtr := FlameParamsBuffer.GetHostPtr;
   
   if SourcePtr = nil then
   begin
@@ -342,7 +342,7 @@ begin
     Exit;
   end;
   
-  DestPtr := HistogramBuffer.GetMappedPointer;
+  DestPtr := HistogramBuffer.GetHostPtr;
   
   if DestPtr = nil then
   begin
@@ -396,7 +396,7 @@ begin
     Exit;
   end;
   
-  DestPtr := FlameParamsBuffer.GetMappedPointer;
+  DestPtr := FlameParamsBuffer.GetHostPtr;
   
   if DestPtr = nil then
   begin

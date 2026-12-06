@@ -280,11 +280,11 @@ begin
   WriteLn('[GPU Histogram Accumulator] Computing statistics...');
   
   try
-    DataPtr := FHistogramBuffer.GetMappedPointer;
+    DataPtr := FHistogramBuffer.GetHostPtr;
     
     if DataPtr = nil then
     begin
-      WriteLn('[GPU Histogram Accumulator] Failed to get mapped pointer');
+      WriteLn('[GPU Histogram Accumulator] Failed to get host pointer');
       Exit;
     end;
     
