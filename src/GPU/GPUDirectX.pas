@@ -619,6 +619,19 @@ begin
   Result := FLastError;
 end;
 
+function TDirectXShaderCompiler.CompileHLSLToByteCode(ShaderSource: PChar; 
+                                                      EntryPoint: PChar;
+                                                      Profile: PChar;
+                                                      var Bytecode: Pointer;
+                                                      var BytecodeSize: Cardinal): Boolean;
+begin
+  { Stub: DirectX shader compilation not implemented }
+  FLastError := 'DirectX shader compilation stub - requires d3dcompiler.dll';
+  Result := False;
+  Bytecode := nil;
+  BytecodeSize := 0;
+end;
+
 { TDirectXDispatch }
 
 constructor TDirectXDispatch.Create(D3DDevice: IUnknown; D3DContext: IUnknown);
