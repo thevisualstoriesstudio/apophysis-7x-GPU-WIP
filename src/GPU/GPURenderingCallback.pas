@@ -8,7 +8,7 @@ unit GPURenderingCallback;
 interface
 
 uses
-  SysUtils, Classes, Forms;
+  SysUtils, Classes, Forms, DateUtils;
 
 type
   TGPURenderProgressEvent = procedure(Sender: TObject; ProgressPercent: Double;
