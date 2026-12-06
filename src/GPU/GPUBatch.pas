@@ -164,7 +164,7 @@ var
 begin
   Result := False;
   
-  Shader := FShaderCompiler.GetShader(stFractalRender);
+  Shader := FShaderCompiler.GetCompiledShader(stFractalRender);
   
   if Shader = nil then
   begin
@@ -194,7 +194,7 @@ var
 begin
   Result := False;
   
-  Shader := FShaderCompiler.GetShader(stHistogramAccumulation);
+  Shader := FShaderCompiler.GetCompiledShader(stHistogramAccumulation);
   
   if Shader = nil then
   begin
