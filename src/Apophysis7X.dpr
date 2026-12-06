@@ -73,6 +73,24 @@ uses
   RenderThread in 'Rendering\RenderThread.pas',
   ImageMaker in 'Rendering\ImageMaker.pas',
 
+{-- GPU FRAMEWORK --}
+  GPUError in 'GPU\GPUError.pas',
+  GPUDevice in 'GPU\GPUDevice.pas',
+  GPUMemory in 'GPU\GPUMemory.pas',
+  GPUComputeShader in 'GPU\GPUComputeShader.pas',
+  GPUDirectX in 'GPU\GPUDirectX.pas',
+  GPUBatch in 'GPU\GPUBatch.pas',
+  GPUHistogramAccumulation in 'GPU\GPUHistogramAccumulation.pas',
+  GPURenderingCallback in 'GPU\GPURenderingCallback.pas',
+  GPUSettingsManager in 'GPU\GPUSettingsManager.pas',
+  GPURenderingStateMachine in 'GPU\GPURenderingStateMachine.pas',
+  GPURenderingCheckpoint in 'GPU\GPURenderingCheckpoint.pas',
+  GPUProgressiveRenderer in 'GPU\GPUProgressiveRenderer.pas',
+  GPUQualityValidator in 'GPU\GPUQualityValidator.pas',
+  GPUApophysisAdapter in 'GPU\GPUApophysisAdapter.pas',
+  GPUIntegrationHook in 'GPU\GPUIntegrationHook.pas',
+  GPUIntegration in 'GPU\GPUIntegration.pas',
+
 {-- VARIATIONS --}
   varHemisphere in 'Variations\varHemisphere.pas',
   varLog in 'Variations\varLog.pas',
