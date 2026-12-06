@@ -47,6 +47,7 @@ type
     function AsString: UTF8String;
     property CharCount: integer read FCharCount;
     property Frequency: integer read FFrequency;
+    property ID: integer read FID;
   end;
 
   // A list of string reference items (do not use directly)
@@ -379,7 +380,7 @@ begin
   if FByID.Count = 0 then
     Result := 1
   else
-    Result := FByID[FByID.Count - 1].FID + 1;
+    Result := FByID[FByID.Count - 1].ID + 1;
 end;
 
 procedure TsdStringTable.SaveToFile(const AFileName: string);
