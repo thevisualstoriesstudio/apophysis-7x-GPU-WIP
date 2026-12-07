@@ -2449,14 +2449,20 @@ begin
           Trace1('GPU unavailable: adapter creation failed');
         if FGPUHook.CanUseGPU(FlameParams) then
         begin
-          Trace1('GPU progressive viewport rendering active');
-          FGPURendering := True;
-          FGPUUpdateTimer.Enabled := True;
           // Pass the actual TControlPoint so the GPU gets affine transform data
-          FGPUHook.StartRender(RenderCP, RenderCP.Width, RenderCP.Height);
-          Image.Cursor := crAppStart;
-          RenderCP.Free;
-          Exit;
+          if FGPUHook.StartRender(RenderCP, RenderCP.Width, RenderCP.Height) then
+          begin
+            Trace1('GPU progressive viewport rendering active');
+            FGPURendering := True;
+            FGPUUpdateTimer.Enabled := True;
+            Image.Cursor := crAppStart;
+            RenderCP.Free;
+            Exit;
+          end else
+          begin
+            Trace1('GPU fallback to CPU: ' + FGPUHook.Adapter.FallbackReason);
+            FGPUHook.Stop;
+          end;
         end else
         begin
           if Assigned(FGPUHook.Adapter) then

@@ -81,7 +81,7 @@ type
     function IsGPUAvailable: Boolean;
 
     { Start GPU render for a given ControlPoint }
-    procedure StartGPURender(const CP: TControlPoint; Width, Height: Integer);
+    function StartGPURender(const CP: TControlPoint; Width, Height: Integer): Boolean;
     { Dispatch one more batch (called by timer) }
     procedure DispatchBatch;
 
@@ -137,6 +137,8 @@ end;
 destructor TGPUApophysisAdapter.Destroy;
 begin
   FStopped := True;
+  if Assigned(FFlameRenderer) then
+    FFlameRenderer.Stop;
   FreeAndNil(FFlameRenderer);
   inherited Destroy;
 end;
@@ -193,16 +195,29 @@ begin
   Result := FGPUAvailable and Assigned(FFlameRenderer) and FFlameRenderer.IsAvailable;
 end;
 
-procedure TGPUApophysisAdapter.StartGPURender(const CP: TControlPoint; Width, Height: Integer);
+function TGPUApophysisAdapter.StartGPURender(const CP: TControlPoint; Width, Height: Integer): Boolean;
 begin
-  if not IsGPUAvailable then Exit;
-  FStopped := False;
+  Result := False;
+  if not IsGPUAvailable then
+  begin
+    if FFallbackReason = '' then
+      FFallbackReason := 'GPU device is unavailable';
+    Exit;
+  end;
   FLastCP := CP;
   FLastWidth := Width;
   FLastHeight := Height;
-  FFlameRenderer.LoadFlameParams(CP, Width, Height);
+  if not FFlameRenderer.LoadFlameParams(CP, Width, Height) then
+  begin
+    FFallbackReason := FFlameRenderer.LastError;
+    if FFallbackReason = '' then
+      FFallbackReason := 'GPU parameter/buffer setup failed';
+    Exit;
+  end;
+  FStopped := False;
   FFlameRenderer.ResetHistogram;
   FFlameRenderer.DispatchBatch;
+  Result := True;
 end;
 
 procedure TGPUApophysisAdapter.DispatchBatch;
@@ -272,6 +287,8 @@ end;
 procedure TGPUApophysisAdapter.Stop;
 begin
   FStopped := True;
+  if Assigned(FFlameRenderer) then
+    FFlameRenderer.Stop;
 end;
 
 function TGPUApophysisAdapter.GetCurrentFrameAsBitmap(Width, Height: Integer): TBitmap;

@@ -76,10 +76,11 @@ type
     function IsAvailable: Boolean;
     function LastError: string;
 
-    procedure LoadFlameParams(const CP: TControlPoint; W, H: Integer);
+    function LoadFlameParams(const CP: TControlPoint; W, H: Integer): Boolean;
     procedure DispatchBatch;
     function  GetCurrentBitmap(W, H: Integer): TBitmap;
     procedure ResetHistogram;
+    procedure Stop;
   end;
 
 implementation
@@ -172,6 +173,8 @@ const
   CTX_CSSetShader                  = 69;  { CSSetShader }
   CTX_CSSetSamplers                = 70;  { CSSetSamplers }
   CTX_CSSetConstantBuffers         = 71;  { CSSetConstantBuffers }
+  CTX_ClearState                   = 110; { ClearState }
+  CTX_Flush                        = 111; { Flush }
 
 { D3D11 / DXGI constants }
 const
@@ -240,12 +243,13 @@ constructor TD3D11FlameRenderer.Create;
 begin
   inherited;
   FInitialized  := False;
-  FDispatchGroups := 256;
+  FDispatchGroups := 32;
   FLastError := '';
 end;
 
 destructor TD3D11FlameRenderer.Destroy;
 begin
+  Stop;
   FShader   := nil;  FHistUAV  := nil;
   FHistBuf  := nil;  FStageBuf := nil;
   FConstBuf := nil;  FContext  := nil;
@@ -253,6 +257,17 @@ begin
   if FCompilerLib <> 0 then FreeLibrary(FCompilerLib);
   if FD3D11Lib    <> 0 then FreeLibrary(FD3D11Lib);
   inherited;
+end;
+
+procedure TD3D11FlameRenderer.Stop;
+type
+  TContextCall = procedure(Self: Pointer); stdcall;
+begin
+  if Assigned(FContext) then
+  begin
+    TContextCall(VP(FContext, CTX_ClearState))(Pointer(FContext));
+    TContextCall(VP(FContext, CTX_Flush))(Pointer(FContext));
+  end;
 end;
 
 function TD3D11FlameRenderer.LoadD3DLibraries: Boolean;
@@ -448,7 +463,7 @@ begin
   Result := FLastError;
 end;
 
-procedure TD3D11FlameRenderer.LoadFlameParams(const CP: TControlPoint; W, H: Integer);
+function TD3D11FlameRenderer.LoadFlameParams(const CP: TControlPoint; W, H: Integer): Boolean;
 type
   TUpdSub = procedure(Self: Pointer; pDst: Pointer; Sub: Cardinal;
     pBox, pSrc: Pointer; RowPitch, DepthPitch: Cardinal); stdcall;
@@ -457,6 +472,13 @@ var
   i, N: Integer;
   Tot: Double;
 begin
+  Result := False;
+  if not FInitialized or not Assigned(FContext) then
+  begin
+    FLastError := 'D3D11 renderer is not initialized';
+    Exit;
+  end;
+
   if (FWidth <> W) or (FHeight <> H) or not Assigned(FHistBuf) then
   begin
     FHistBuf := nil; FHistUAV := nil; FStageBuf := nil; FConstBuf := nil;
@@ -465,7 +487,7 @@ begin
 
   FillChar(P, SizeOf(P), 0);
   P.Width := W;  P.Height := H;
-  P.IterPerThread := 1000;
+  P.IterPerThread := 128;
   N := Min(CP.NumXForms, MAX_GPU_XFORMS);
   P.NumXForms := N;
 
@@ -489,6 +511,7 @@ begin
 
   TUpdSub(VP(FContext, CTX_UpdateSubresource))(
     Pointer(FContext), Pointer(FConstBuf), 0, nil, @P, 0, 0);
+  Result := True;
 end;
 
 procedure TD3D11FlameRenderer.ResetHistogram;

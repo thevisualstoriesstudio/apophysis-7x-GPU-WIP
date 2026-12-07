@@ -28,7 +28,7 @@ type
     function CanUseGPU(const FlameParams: TFlameParameterSet): Boolean;
 
     { Start progressive GPU render from a TControlPoint directly }
-    procedure StartRender(const CP: TControlPoint; Width, Height: Integer);
+    function StartRender(const CP: TControlPoint; Width, Height: Integer): Boolean;
 
     function RenderWithGPU(const FlameParams: TFlameParameterSet;
                            const IterationCount: Int64;
@@ -85,10 +85,11 @@ begin
   Result := FEnabled and (FAdapter <> nil) and FAdapter.IsGPUAvailable;
 end;
 
-procedure TGPUIntegrationHook.StartRender(const CP: TControlPoint; Width, Height: Integer);
+function TGPUIntegrationHook.StartRender(const CP: TControlPoint; Width, Height: Integer): Boolean;
 begin
+  Result := False;
   if (FAdapter <> nil) and FAdapter.IsGPUAvailable then
-    FAdapter.StartGPURender(CP, Width, Height);
+    Result := FAdapter.StartGPURender(CP, Width, Height);
 end;
 
 function TGPUIntegrationHook.RenderWithGPU(const FlameParams: TFlameParameterSet;
