@@ -3,7 +3,7 @@ unit GPUBatch;
 interface
 
 uses
-  SysUtils,
+  SysUtils, Math,
   GPUError,
   GPUMemory,
   GPUComputeShader;

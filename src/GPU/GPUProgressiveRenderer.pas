@@ -3,7 +3,7 @@ unit GPUProgressiveRenderer;
 interface
 
 uses
-  SysUtils,
+  SysUtils, Math,
   Generics.Collections,
   GPUError,
   GPUIntegration,

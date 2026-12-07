@@ -28,7 +28,7 @@ unit GPUQualityValidator;
 interface
 
 uses
-  Windows, SysUtils, Classes, Math,
+  Windows, SysUtils, Classes, Math, StrUtils,
   Generics.Collections, Generics.Defaults;
 
 type
@@ -458,13 +458,13 @@ var
 const
   MAX_PIXEL_VALUE = 255.0;
 begin
-  if Length(Ref.Pixels) <> Length(Test.Pixels) then
+  if Length(Ref.PixelData) <> Length(Test.PixelData) then
   begin
     Result := 0.0;
     Exit;
   end;
 
-  PixelCount := Length(Ref.Pixels);
+  PixelCount := Length(Ref.PixelData);
   if PixelCount = 0 then
   begin
     Result := 0.0;
@@ -475,8 +475,8 @@ begin
 
   for i := 0 to PixelCount - 1 do
   begin
-    RefPixel := Ref.Pixels[i];
-    TestPixel := Test.Pixels[i];
+    RefPixel := Ref.PixelData[i];
+    TestPixel := Test.PixelData[i];
 
     RefR := (RefPixel shr 16) and $FF;
     RefG := (RefPixel shr 8) and $FF;
@@ -519,13 +519,13 @@ const
   C2 = 58.5225;
   WINDOW_SIZE = 8;
 begin
-  if Length(Ref.Pixels) <> Length(Test.Pixels) then
+  if Length(Ref.PixelData) <> Length(Test.PixelData) then
   begin
     Result := 0.0;
     Exit;
   end;
 
-  if Length(Ref.Pixels) = 0 then
+  if Length(Ref.PixelData) = 0 then
   begin
     Result := 0.0;
     Exit;
@@ -536,7 +536,7 @@ begin
   WindowSize := WINDOW_SIZE;
 
   i := 0;
-  while i + WindowSize < Length(Ref.Pixels) do
+  while i + WindowSize < Length(Ref.PixelData) do
   begin
     RefSum := 0.0;
     TestSum := 0.0;
@@ -546,8 +546,8 @@ begin
 
     for j := 0 to WindowSize - 1 do
     begin
-      RefPixel := Ref.Pixels[i + j];
-      TestPixel := Test.Pixels[i + j];
+      RefPixel := Ref.PixelData[i + j];
+      TestPixel := Test.PixelData[i + j];
 
       RefVal := ((RefPixel shr 16) and $FF) / 255.0;
       TestVal := ((TestPixel shr 16) and $FF) / 255.0;
@@ -610,7 +610,7 @@ end;
 
 procedure TQualityValidator.SetAcceptanceThreshold(const Threshold: Double);
 begin
-  if Threshold >= 0.0 and Threshold <= 1.0 then
+  if (Threshold >= 0.0) and (Threshold <= 1.0) then
     FAcceptanceThreshold := Threshold
   else
     raise Exception.Create('Acceptance threshold must be between 0.0 and 1.0');
@@ -637,7 +637,7 @@ var
   RefPixel, TestPixel: LongWord;
   RefA, TestA: Byte;
 begin
-  if Length(FCPUImage.Pixels) <> Length(FGPUImage.Pixels) then
+  if Length(FCPUImage.PixelData) <> Length(FGPUImage.PixelData) then
   begin
     FQualityMetrics.ColorAccuracy := 0.0;
     FQualityMetrics.AlphaAccuracy := 0.0;
@@ -649,10 +649,10 @@ begin
   var AlphaDiffSum := 0.0;
   var AlphaCount := 0;
 
-  for i := 0 to Length(FCPUImage.Pixels) - 1 do
+  for i := 0 to Length(FCPUImage.PixelData) - 1 do
   begin
-    RefPixel := FCPUImage.Pixels[i];
-    TestPixel := FGPUImage.Pixels[i];
+    RefPixel := FCPUImage.PixelData[i];
+    TestPixel := FGPUImage.PixelData[i];
 
     ColorDiff := CalculateColorDifference(RefPixel, TestPixel);
     TotalDiff := TotalDiff + ColorDiff;
@@ -684,7 +684,7 @@ var
   Ref, Test: Byte;
   PixelCount: Integer;
 begin
-  if Length(FCPUImage.Pixels) <> Length(FGPUImage.Pixels) then
+  if Length(FCPUImage.PixelData) <> Length(FGPUImage.PixelData) then
   begin
     FQualityMetrics.StatisticalDeviation := 100.0;
     FQualityMetrics.MaxPixelError := 255.0;
@@ -692,28 +692,28 @@ begin
     Exit;
   end;
 
-  PixelCount := Length(FCPUImage.Pixels) * 3;
+  PixelCount := Length(FCPUImage.PixelData) * 3;
   SumSquaredError := 0.0;
   MaxError := 0.0;
 
-  for i := 0 to Length(FCPUImage.Pixels) - 1 do
+  for i := 0 to Length(FCPUImage.PixelData) - 1 do
   begin
-    Ref := (FCPUImage.Pixels[i] shr 16) and $FF;
-    Test := (FGPUImage.Pixels[i] shr 16) and $FF;
+    Ref := (FCPUImage.PixelData[i] shr 16) and $FF;
+    Test := (FGPUImage.PixelData[i] shr 16) and $FF;
     PixelError := Abs(Ref - Test);
     SumSquaredError := SumSquaredError + PixelError * PixelError;
     if PixelError > MaxError then
       MaxError := PixelError;
 
-    Ref := (FCPUImage.Pixels[i] shr 8) and $FF;
-    Test := (FGPUImage.Pixels[i] shr 8) and $FF;
+    Ref := (FCPUImage.PixelData[i] shr 8) and $FF;
+    Test := (FGPUImage.PixelData[i] shr 8) and $FF;
     PixelError := Abs(Ref - Test);
     SumSquaredError := SumSquaredError + PixelError * PixelError;
     if PixelError > MaxError then
       MaxError := PixelError;
 
-    Ref := FCPUImage.Pixels[i] and $FF;
-    Test := FGPUImage.Pixels[i] and $FF;
+    Ref := FCPUImage.PixelData[i] and $FF;
+    Test := FGPUImage.PixelData[i] and $FF;
     PixelError := Abs(Ref - Test);
     SumSquaredError := SumSquaredError + PixelError * PixelError;
     if PixelError > MaxError then
@@ -767,8 +767,8 @@ begin
      FQualityMetrics.StatisticalDeviation,
      Trunc(FQualityMetrics.MaxPixelError),
      FQualityMetrics.MeanSquaredError,
-     FComparison.ChiSquaredStatistic,
-     FComparison.KullbackLeibler,
+     FHistogramComparator.Comparison.ChiSquaredStatistic,
+     FHistogramComparator.Comparison.KullbackLeibler,
      IfThen(FQualityMetrics.IsAcceptableQuality, 'PASS', 'REVIEW')]);
 
   FQualityMetrics.ValidationNotes := Notes;
