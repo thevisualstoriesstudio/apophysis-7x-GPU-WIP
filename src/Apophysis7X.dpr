@@ -91,6 +91,7 @@ uses
   GPUIntegrationHook in 'GPU\GPUIntegrationHook.pas',
   GPUIntegration in 'GPU\GPUIntegration.pas',
   GPUFlameConverter in 'GPU\GPUFlameConverter.pas',
+  D3D11FlameRenderer in 'GPU\D3D11FlameRenderer.pas',
 
 {-- VARIATIONS --}
   varHemisphere in 'Variations\varHemisphere.pas',

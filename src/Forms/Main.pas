@@ -2443,12 +2443,8 @@ begin
       try
         FGPURendering := True;
         FGPUUpdateTimer.Enabled := True;
-        FGPUHook.RenderWithGPU(
-          FlameParams,
-          Round(RenderCP.sample_density * RenderCP.Width * RenderCP.Height),
-          RenderCP.Width,
-          RenderCP.Height
-        );
+        // Pass the actual TControlPoint so the GPU gets affine transform data
+        FGPUHook.StartRender(RenderCP, RenderCP.Width, RenderCP.Height);
         Image.Cursor := crAppStart;
       except
         FGPURendering := False;
