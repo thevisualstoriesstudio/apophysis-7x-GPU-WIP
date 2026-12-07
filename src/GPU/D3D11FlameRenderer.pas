@@ -469,9 +469,11 @@ type
   TMapFn   = function(Self, pRes: Pointer; Sub, MapType, Flags: Cardinal;
     out M: TD3D11Mapped): HResult; stdcall;
   TUnmap   = procedure(Self, pRes: Pointer; Sub: Cardinal); stdcall;
+  PCardinalArray = ^TCardinalArray;
+  TCardinalArray = array[0..MaxInt div SizeOf(Cardinal) - 1] of Cardinal;
 var
   M: TD3D11Mapped;
-  Src: PCardinal;
+  Src: PCardinalArray;
   x, y: Integer;
   Idx: Cardinal;
   R, G, B, N: Cardinal;
@@ -496,7 +498,7 @@ begin
   if TMapFn(VP(FContext, CTX_Map))(
        Pointer(FContext), Pointer(FStageBuf), 0, D3D11_MAP_READ, 0, M) <> 0 then Exit;
 
-  Src := PCardinal(M.pData);
+  Src := PCardinalArray(M.pData);
   if not Assigned(Src) then
   begin
     TUnmap(VP(FContext, CTX_Unmap))(Pointer(FContext), Pointer(FStageBuf), 0);
@@ -508,7 +510,7 @@ begin
   for y := 0 to H-1 do
     for x := 0 to W-1 do
     begin
-      N := Src[(Cardinal(y)*Cardinal(W)+Cardinal(x))*4 + 3];
+      N := Src^[(Cardinal(y) * Cardinal(W) + Cardinal(x)) * 4 + 3];
       if N > MaxN then MaxN := N;
     end;
 
@@ -520,11 +522,11 @@ begin
     for x := 0 to W-1 do
     begin
       Idx := (Cardinal(y)*Cardinal(W)+Cardinal(x))*4;
-      N := Src[Idx+3];
+      N := Src^[Idx + 3];
       if N > 0 then
       begin
         LogN := Ln(N) * Scale;
-        R := Src[Idx+0];  G := Src[Idx+1];  B := Src[Idx+2];
+        R := Src^[Idx + 0];  G := Src^[Idx + 1];  B := Src^[Idx + 2];
         SL[x*3+2] := Min(255, Round((R/N) * LogN / 255.0));
         SL[x*3+1] := Min(255, Round((G/N) * LogN / 255.0));
         SL[x*3+0] := Min(255, Round((B/N) * LogN / 255.0));
