@@ -431,8 +431,10 @@ begin
     Result := True;
   except
     on E: Exception do
+    begin
       FLastError := 'Initialize exception: ' + E.Message;
-    Result := False;
+      Result := False;
+    end;
   end;
 end;
 
