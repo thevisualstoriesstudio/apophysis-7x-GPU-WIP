@@ -8,7 +8,7 @@ unit GPUSettingsManager;
 interface
 
 uses
-  SysUtils, Registry, GPUApophysisAdapter;
+  Windows, SysUtils, Registry, GPUApophysisAdapter;
 
 type
   TGPUSettings = class
