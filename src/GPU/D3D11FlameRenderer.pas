@@ -257,7 +257,8 @@ end;
 
 function TD3D11FlameRenderer.LoadD3DLibraries: Boolean;
 begin
-  FD3D11Lib := LoadLibrary('d3d11.dll');
+  if FD3D11Lib = 0 then
+    FD3D11Lib := LoadLibrary('d3d11.dll');
   if FD3D11Lib = 0 then
   begin
     FLastError := 'Unable to load d3d11.dll';
@@ -265,9 +266,12 @@ begin
     Exit;
   end;
 
-  FCompilerLib := LoadLibrary('d3dcompiler_47.dll');
-  if FCompilerLib = 0 then FCompilerLib := LoadLibrary('d3dcompiler_46.dll');
-  if FCompilerLib = 0 then FCompilerLib := LoadLibrary('d3dcompiler_43.dll');
+  if FCompilerLib = 0 then
+  begin
+    FCompilerLib := LoadLibrary('d3dcompiler_47.dll');
+    if FCompilerLib = 0 then FCompilerLib := LoadLibrary('d3dcompiler_46.dll');
+    if FCompilerLib = 0 then FCompilerLib := LoadLibrary('d3dcompiler_43.dll');
+  end;
 
   if FCompilerLib = 0 then
     FLastError := 'Unable to load d3dcompiler_47/46/43.dll';
@@ -279,6 +283,11 @@ var
   Fn: TFnD3D11Create;
   FeatureLevel, RequestLevel: Cardinal;
 begin
+  if Assigned(FDevice) and Assigned(FContext) then
+  begin
+    Result := True;
+    Exit;
+  end;
   Result := False;
   Fn := TFnD3D11Create(GetProcAddress(FD3D11Lib, 'D3D11CreateDevice'));
   if not Assigned(Fn) then

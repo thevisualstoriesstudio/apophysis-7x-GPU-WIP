@@ -61,12 +61,10 @@ end;
 
 procedure TGPUIntegrationHook.Initialize;
 begin
-  if FAdapter <> nil then Exit;
-
   try
-    FAdapter := TGPUApophysisAdapter.Create;
-    FAdapter.InitializeGPU;
-    FEnabled := FAdapter.IsGPUAvailable;
+    if FAdapter = nil then
+      FAdapter := TGPUApophysisAdapter.Create;
+    FEnabled := FAdapter.InitializeGPU and FAdapter.IsGPUAvailable;
   except
     FEnabled := False;
     FreeAndNil(FAdapter);
