@@ -180,20 +180,11 @@ const
 
 { D3D11 / DXGI constants }
 const
-  D3D_DRIVER_TYPE_HARDWARE           = 1;
   D3D11_SDK_VERSION                  = 7;
-  D3D_FEATURE_LEVEL_11_0             = $B000;
-  D3D11_USAGE_DEFAULT                = 0;
-  D3D11_USAGE_STAGING                = 3;
   D3D11_BIND_UNORDERED_ACCESS        = $80;
   D3D11_BIND_CONSTANT_BUFFER         = $4;
   D3D11_CPU_ACCESS_READ              = $20000;
   D3D11_RESOURCE_MISC_BUFFER_ALLOW_RAW_VIEWS = $20;
-  D3D11_UAV_DIMENSION_BUFFER         = 1;
-  D3D11_BUFFER_UAV_FLAG_RAW          = $1;
-  D3D11_MAP_READ                     = 1;
-  DXGI_FORMAT_UNKNOWN                = 0;
-  DXGI_FORMAT_R32_TYPELESS           = 39;
   D3DCOMPILE_OPTIMIZATION_LEVEL0     = $4000;
 
 type
@@ -280,7 +271,7 @@ begin
     Exit;
   end;
   Levels[0] := D3D_FEATURE_LEVEL_11_0;
-  Result := D3D11CreateDevice(nil, D3D_DRIVER_TYPE_HARDWARE, 0, 0,
+  Result := D3D11CreateDevice(nil, D3D_DRIVER_TYPE_HARDWARE, HMODULE(0), 0,
                @Levels[0], 1, D3D11_SDK_VERSION,
                FDevice, FeatureLevel, FContext) = 0;
   if not Result then
@@ -339,7 +330,7 @@ begin
 
   Ud := TD3D11_UNORDERED_ACCESS_VIEW_DESC.Create(
     FHistBuf, DXGI_FORMAT_R32_TYPELESS, 0, NElems,
-    D3D11_BUFFER_UAV_FLAG_RAW);
+    UINT(D3D11_BUFFER_UAV_FLAG_RAW));
   if FDevice.CreateUnorderedAccessView(FHistBuf, @Ud, FHistUAV) <> 0 then
   begin
     FLastError := 'CreateUnorderedAccessView failed for histogram buffer';
