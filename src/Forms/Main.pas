@@ -39,7 +39,8 @@ uses
   LibXmlParser, LibXmlComps, PngImage, XPMan,
   StrUtils, LoadTracker, CheckLst,
   CommandLine, RegularExpressionsCore, MissingPlugin, Base64, Translation,
-  RegexHelper, Chaotica, System.ImageList;//, WinInet;
+  RegexHelper, Chaotica, System.ImageList,
+  GPUIntegrationHook;
 
 const
   PixelCountMax = 32768;
@@ -514,7 +515,7 @@ uses
     ScriptForm, FormFavorites,
   {$endif}
   FormExport, RndFlame, Tracer, Types, SplashForm, varGenericPlugin,
-  GPUIntegrationHook, GPUApophysisAdapter, GPUFlameConverter;
+  GPUApophysisAdapter, GPUFlameConverter;
 
 {$R *.DFM}
 
