@@ -8,7 +8,7 @@ unit GPUApophysisAdapter;
 interface
 
 uses
-  Windows, SysUtils, Classes, Math, Generics.Collections,
+  Windows, SysUtils, Classes, Math, Graphics, Generics.Collections,
   GPUProgressiveRenderer, GPUDevice, GPUMemory, GPUIntegration,
   GPUHistogramAccumulation, GPURenderingStateMachine;
 
@@ -94,6 +94,8 @@ type
     procedure Pause;
     procedure Resume;
     procedure Stop;
+
+    function GetCurrentFrameAsBitmap(Width, Height: Integer): TBitmap;
 
     property RenderingMode: TGPURenderingMode read FRenderingMode write SetRenderingMode;
     property GPUAvailable: Boolean read FGPUAvailable;
@@ -209,6 +211,16 @@ end;
 procedure TGPUApophysisAdapter.Stop;
 begin
   { Stub }
+end;
+
+function TGPUApophysisAdapter.GetCurrentFrameAsBitmap(Width, Height: Integer): TBitmap;
+begin
+  Result := TBitmap.Create;
+  Result.Width := Width;
+  Result.Height := Height;
+  Result.Canvas.Brush.Color := clBlack;
+  Result.Canvas.FillRect(Rect(0, 0, Width, Height));
+  { TODO Step 10: read histogram buffer, apply gamma/vibrancy tone mapping, draw pixels }
 end;
 
 end.

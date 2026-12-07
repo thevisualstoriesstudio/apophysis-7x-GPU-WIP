@@ -369,6 +369,10 @@ type
     Renderer: TRenderThread;
     FNrThreads: integer;
 
+    FGPUHook: TGPUIntegrationHook;
+    FGPUUpdateTimer: TTimer;
+    FGPURendering: Boolean;
+
     FMouseMoveState: TMouseMoveState;
     FSelectRect, FClickRect: TRect;
     DrawSelection: boolean;
@@ -444,6 +448,7 @@ type
     procedure ResizeImage;
     procedure DrawPreview;
     procedure DrawFlame;
+    procedure OnGPUUpdateTimer(Sender: TObject);
     procedure UpdateUndo;
     procedure LoadUndoFlame(index: integer; filename: string);
     procedure SmoothPalette;
@@ -508,7 +513,8 @@ uses
   {$else}
     ScriptForm, FormFavorites,
   {$endif}
-  FormExport, RndFlame, Tracer, Types, SplashForm, varGenericPlugin;
+  FormExport, RndFlame, Tracer, Types, SplashForm, varGenericPlugin,
+  GPUIntegrationHook, GPUApophysisAdapter, GPUFlameConverter;
 
 {$R *.DFM}
 
@@ -823,6 +829,12 @@ end;
 procedure TMainForm.StopThread;
 begin
   RedrawTimer.Enabled := False;
+  if FGPURendering then
+  begin
+    if Assigned(FGPUHook) then FGPUHook.Stop;
+    FGPUUpdateTimer.Enabled := False;
+    FGPURendering := False;
+  end;
   if Assigned(Renderer) then begin
     assert(Renderer.Suspended = false);
     Renderer.Terminate;
@@ -2351,8 +2363,18 @@ var
   RenderCP: TControlPoint;
   Mem, ApproxMem: cardinal;
   bs: integer;
+  FlameParams: TFlameParameterSet;
 begin
   RedrawTimer.Enabled := False;
+
+  // Stop any active GPU render before starting a new one
+  if FGPURendering then
+  begin
+    if Assigned(FGPUHook) then FGPUHook.Stop;
+    FGPUUpdateTimer.Enabled := False;
+    FGPURendering := False;
+  end;
+
   if Assigned(Renderer) then begin
     assert(Renderer.Suspended = false);
 
@@ -2413,6 +2435,31 @@ begin
     FViewOldPos.x := FViewPos.x;
     FViewOldPos.y := FViewPos.y;
     StartTime := Now;
+
+    // Try GPU progressive render path first
+    FlameParams := ConvertControlPointToFlameParams(RenderCP);
+    if Assigned(FGPUHook) and FGPUHook.CanUseGPU(FlameParams) then
+    begin
+      try
+        FGPURendering := True;
+        FGPUUpdateTimer.Enabled := True;
+        FGPUHook.RenderWithGPU(
+          FlameParams,
+          Round(RenderCP.sample_density * RenderCP.Width * RenderCP.Height),
+          RenderCP.Width,
+          RenderCP.Height
+        );
+        Image.Cursor := crAppStart;
+      except
+        FGPURendering := False;
+        FGPUUpdateTimer.Enabled := False;
+        Trace1('GPU render failed, falling back to CPU');
+      end;
+      RenderCP.Free;
+      Exit;
+    end;
+
+    // CPU fallback path
     try
       Renderer := TRenderThread.Create;
       Renderer.TargetHandle := MainForm.Handle;
@@ -3565,6 +3612,19 @@ begin
 
   SplashWindow.Hide;
   SplashWindow.Free;
+
+  // Initialize GPU hook (non-fatal — falls back to CPU if unavailable)
+  FGPURendering := False;
+  try
+    FGPUHook := TGPUIntegrationHook.Create;
+    FGPUHook.Initialize;
+  except
+    FGPUHook := nil;
+  end;
+  FGPUUpdateTimer := TTimer.Create(Self);
+  FGPUUpdateTimer.Interval := 250;
+  FGPUUpdateTimer.Enabled := False;
+  FGPUUpdateTimer.OnTimer := OnGPUUpdateTimer;
 end;
 
 function TMainForm.SystemErrorMessage: string;
@@ -3662,6 +3722,13 @@ end;
 
 procedure TMainForm.FormDestroy(Sender: TObject);
 begin
+  if FGPURendering then
+  begin
+    if Assigned(FGPUHook) then FGPUHook.Stop;
+    FGPURendering := False;
+  end;
+  if Assigned(FGPUUpdateTimer) then FreeAndNil(FGPUUpdateTimer);
+  if Assigned(FGPUHook) then FreeAndNil(FGPUHook);
   if assigned(Renderer) then Renderer.Terminate;
   if assigned(Renderer) then Renderer.WaitFor;
   if assigned(Renderer) then Renderer.Free;
@@ -3676,6 +3743,16 @@ var
   scale: double;
 begin
   if Key = #27 then begin
+    // Stop GPU rendering first
+    if FGPURendering then
+    begin
+      if Assigned(FGPUHook) then FGPUHook.Stop;
+      FGPUUpdateTimer.Enabled := False;
+      FGPURendering := False;
+      Image.Cursor := crDefault;
+      Key := #0;
+      Exit;
+    end;
     case FMouseMoveState of
       msZoomWindowMove:
         FMouseMoveState := msZoomWindow;
@@ -4100,6 +4177,24 @@ begin
 
   RedrawTimer.enabled := False;
   DrawFlame;
+end;
+
+procedure TMainForm.OnGPUUpdateTimer(Sender: TObject);
+var
+  bm: TBitmap;
+begin
+  if not FGPURendering then
+  begin
+    FGPUUpdateTimer.Enabled := False;
+    Exit;
+  end;
+
+  bm := FGPUHook.Adapter.GetCurrentFrameAsBitmap(Image.Width, Image.Height);
+  try
+    Image.Picture.Bitmap.Assign(bm);
+  finally
+    bm.Free;
+  end;
 end;
 
 procedure TMainForm.mnuVRandomClick(Sender: TObject);

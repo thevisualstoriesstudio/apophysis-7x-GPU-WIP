@@ -90,6 +90,7 @@ uses
   GPUApophysisAdapter in 'GPU\GPUApophysisAdapter.pas',
   GPUIntegrationHook in 'GPU\GPUIntegrationHook.pas',
   GPUIntegration in 'GPU\GPUIntegration.pas',
+  GPUFlameConverter in 'GPU\GPUFlameConverter.pas',
 
 {-- VARIATIONS --}
   varHemisphere in 'Variations\varHemisphere.pas',
