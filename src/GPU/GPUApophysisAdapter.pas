@@ -58,7 +58,7 @@ type
     FRenderingMode: TGPURenderingMode;
     FGPUAvailable: Boolean;
     FCurrentDeviceInfo: TGPUDeviceInfo;
-    FProgressiveRenderer: TProgressiveGPURenderer;
+    FProgressiveRenderer: TGPUProgressiveRenderer;
     FFallbackReason: string;
     FEnableQualityValidation: Boolean;
     FQualityThreshold: Double;
@@ -119,10 +119,8 @@ end;
 
 destructor TGPUApophysisAdapter.Destroy;
 begin
-  if Assigned(FProgressiveRenderer) then
-    FreeAndNil(FProgressiveRenderer);
-  if Assigned(FGPUDevice) then
-    FreeAndNil(FGPUDevice);
+  FProgressiveRenderer := nil;
+  FGPUDevice := nil;
   inherited Destroy;
 end;
 
