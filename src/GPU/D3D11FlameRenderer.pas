@@ -2,7 +2,7 @@ unit D3D11FlameRenderer;
 
 {
   Direct3D 11 Flame IFS Progressive Renderer
-  Loads d3d11.dll and d3dcompiler_47.dll dynamically — no Winapi.D3D11 needed.
+  Uses RAD Studio's native Winapi.D3D11 and Winapi.D3DCompiler interfaces.
 
   Vtable indices verified against Windows SDK d3d11.h:
   - ID3D11Device inherits IUnknown directly (3 methods before own methods)
@@ -20,7 +20,9 @@ interface
 
 uses
   Windows, SysUtils, Classes, Math, Graphics,
-  ControlPoint;
+  ControlPoint,
+  Winapi.D3D11, Winapi.D3DCommon, Winapi.DXGIFormat,
+  Winapi.D3DCompiler, Winapi.D3D10;
 
 const
   MAX_GPU_XFORMS = 12;
@@ -47,13 +49,13 @@ type
 
   TD3D11FlameRenderer = class
   private
-    FDevice:    IUnknown;   { ID3D11Device }
-    FContext:   IUnknown;   { ID3D11DeviceContext }
-    FShader:    IUnknown;   { ID3D11ComputeShader }
-    FHistBuf:   IUnknown;   { Raw UAV buffer (GPU) }
-    FHistUAV:   IUnknown;   { UAV view of FHistBuf }
-    FStageBuf:  IUnknown;   { Staging buffer (CPU readback) }
-    FConstBuf:  IUnknown;   { Constant buffer }
+    FDevice:    ID3D11Device;
+    FContext:   ID3D11DeviceContext;
+    FShader:    ID3D11ComputeShader;
+    FHistBuf:   ID3D11Buffer;
+    FHistUAV:   ID3D11UnorderedAccessView;
+    FStageBuf:  ID3D11Buffer;
+    FConstBuf:  ID3D11Buffer;
 
     FInitialized:  Boolean;
     FWidth, FHeight: Integer;
@@ -211,30 +213,6 @@ type
     RowPitch, DepthPitch: Cardinal;
   end;
 
-  { VTable pointer array helper }
-  PVTable = ^TVTable;
-  TVTable = array[0..1023] of Pointer;
-
-  { D3D11CreateDevice function pointer }
-  TFnD3D11Create = function(
-    pAdapter: Pointer; DriverType, Software, Flags: Cardinal;
-    pFeatureLevels: PCardinal; FeatureLevels, SDKVersion: Cardinal;
-    out ppDevice: IUnknown; pFeatureLevel: PCardinal;
-    out ppContext: IUnknown): HResult; stdcall;
-
-  { D3DCompile function pointer }
-  TFnD3DCompile = function(
-    pSrc: PAnsiChar; SrcSize: NativeUInt; pName: PAnsiChar;
-    pDefines, pInclude: Pointer; pEntry, pTarget: PAnsiChar;
-    Flags1, Flags2: Cardinal;
-    out ppCode: IUnknown; out ppErrors: IUnknown): HResult; stdcall;
-
-{ Inline VTable helpers }
-function VP(Intf: IUnknown; Idx: Integer): Pointer; inline;
-begin
-  Result := PVTable(Pointer(Intf)^)^[Idx];
-end;
-
 { ============================================================
   TD3D11FlameRenderer
   ============================================================ }
@@ -260,13 +238,11 @@ begin
 end;
 
 procedure TD3D11FlameRenderer.Stop;
-type
-  TContextCall = procedure(Self: Pointer); stdcall;
 begin
   if Assigned(FContext) then
   begin
-    TContextCall(VP(FContext, CTX_ClearState))(Pointer(FContext));
-    TContextCall(VP(FContext, CTX_Flush))(Pointer(FContext));
+    FContext.ClearState;
+    FContext.Flush;
   end;
 end;
 
@@ -295,52 +271,30 @@ end;
 
 function TD3D11FlameRenderer.CreateD3D11Device: Boolean;
 var
-  Fn: TFnD3D11Create;
-  FeatureLevel, RequestLevel: Cardinal;
+  FeatureLevel: D3D_FEATURE_LEVEL;
+  Levels: array[0..0] of D3D_FEATURE_LEVEL;
 begin
   if Assigned(FDevice) and Assigned(FContext) then
   begin
     Result := True;
     Exit;
   end;
-  Result := False;
-  Fn := TFnD3D11Create(GetProcAddress(FD3D11Lib, 'D3D11CreateDevice'));
-  if not Assigned(Fn) then
-  begin
-    FLastError := 'D3D11CreateDevice entry point not found';
-    Exit;
-  end;
-
-  RequestLevel := D3D_FEATURE_LEVEL_11_0;
-  Result := Fn(nil, D3D_DRIVER_TYPE_HARDWARE, 0, 0,
-               @RequestLevel, 1, D3D11_SDK_VERSION,
-               FDevice, @FeatureLevel, FContext) = 0;
+  Levels[0] := D3D_FEATURE_LEVEL_11_0;
+  Result := D3D11CreateDevice(nil, D3D_DRIVER_TYPE_HARDWARE, 0, 0,
+               @Levels[0], 1, D3D11_SDK_VERSION,
+               FDevice, FeatureLevel, FContext) = 0;
   if not Result then
     FLastError := 'D3D11CreateDevice failed for hardware adapter';
 end;
 
 function TD3D11FlameRenderer.CompileFlameShader: Boolean;
-type
-  TCreateCS = function(Self: Pointer; pBC: Pointer; BCLen: NativeUInt;
-    pCL: Pointer; out ppCS: IUnknown): HResult; stdcall;
-  TBlobPtr  = function(Self: Pointer): Pointer; stdcall;
-  TBlobSize = function(Self: Pointer): NativeUInt; stdcall;
 var
-  Fn: TFnD3DCompile;
-  Code, Err: IUnknown;
+  Code, Err: ID3DBlob;
   HR: HResult;
-  BC: Pointer; BSz: NativeUInt;
 begin
   Result := False;
-  Fn := TFnD3DCompile(GetProcAddress(FCompilerLib, 'D3DCompile'));
-  if not Assigned(Fn) then
-  begin
-    FLastError := 'D3DCompile entry point not found';
-    Exit;
-  end;
-
   Code := nil; Err := nil;
-  HR := Fn(PAnsiChar(FLAME_HLSL), Length(FLAME_HLSL), 'FlameShader',
+  HR := D3DCompile(PAnsiChar(FLAME_HLSL), Length(FLAME_HLSL), 'FlameShader',
            nil, nil, 'CSMain', 'cs_5_0',
            D3DCOMPILE_OPTIMIZATION_LEVEL0, 0, Code, Err);
 
@@ -348,33 +302,24 @@ begin
   begin
     if Assigned(Err) then
     begin
-      FLastError := 'Compute shader compile failed: ' +
-        string(AnsiString(PAnsiChar(TBlobPtr(VP(Err,3))(Pointer(Err)))));
-      OutputDebugStringA(TBlobPtr(VP(Err,3))(Pointer(Err)));
+      FLastError := 'Compute shader compile failed';
+      OutputDebugStringA(PAnsiChar(Err.GetBufferPointer));
     end
     else
       FLastError := 'Compute shader compile failed with HRESULT ' + IntToStr(HR);
     Exit;
   end;
 
-  BC  := TBlobPtr(VP(Code,3))(Pointer(Code));
-  BSz := TBlobSize(VP(Code,4))(Pointer(Code));
-
-  Result := TCreateCS(VP(FDevice, DEV_CreateComputeShader))(
-    Pointer(FDevice), BC, BSz, nil, FShader) = 0;
+  Result := FDevice.CreateComputeShader(
+    Code.GetBufferPointer, Code.GetBufferSize, nil, FShader) = 0;
   if not Result then
     FLastError := 'CreateComputeShader failed';
 end;
 
 function TD3D11FlameRenderer.CreateGPUBuffers(W, H: Integer): Boolean;
-type
-  TCreateBuf = function(Self: Pointer; pDesc, pInitData: Pointer;
-    out ppBuf: IUnknown): HResult; stdcall;
-  TCreateUAV = function(Self: Pointer; pResource, pDesc: Pointer;
-    out ppUAV: IUnknown): HResult; stdcall;
 var
-  Bd: TD3D11BufDesc;
-  Ud: TD3D11UAVBufDesc;
+  Bd: TD3D11_BUFFER_DESC;
+  Ud: TD3D11_UNORDERED_ACCESS_VIEW_DESC;
   NElems: Cardinal;
 begin
   Result := False;
@@ -386,20 +331,16 @@ begin
   Bd.Usage          := D3D11_USAGE_DEFAULT;
   Bd.BindFlags      := D3D11_BIND_UNORDERED_ACCESS;
   Bd.MiscFlags      := D3D11_RESOURCE_MISC_BUFFER_ALLOW_RAW_VIEWS;
-  if TCreateBuf(VP(FDevice, DEV_CreateBuffer))(
-       Pointer(FDevice), @Bd, nil, FHistBuf) <> 0 then
+  if FDevice.CreateBuffer(Bd, nil, FHistBuf) <> 0 then
   begin
     FLastError := 'CreateBuffer failed for histogram buffer';
     Exit;
   end;
 
-  FillChar(Ud, SizeOf(Ud), 0);
-  Ud.Format      := DXGI_FORMAT_R32_TYPELESS;
-  Ud.ViewDimension := D3D11_UAV_DIMENSION_BUFFER;
-  Ud.NumElements := NElems;
-  Ud.Flags       := D3D11_BUFFER_UAV_FLAG_RAW;
-  if TCreateUAV(VP(FDevice, DEV_CreateUnorderedAccessView))(
-       Pointer(FDevice), Pointer(FHistBuf), @Ud, FHistUAV) <> 0 then
+  Ud := TD3D11_UNORDERED_ACCESS_VIEW_DESC.Create(
+    FHistBuf, DXGI_FORMAT_R32_TYPELESS, 0, NElems,
+    D3D11_BUFFER_UAV_FLAG_RAW);
+  if FDevice.CreateUnorderedAccessView(FHistBuf, @Ud, FHistUAV) <> 0 then
   begin
     FLastError := 'CreateUnorderedAccessView failed for histogram buffer';
     Exit;
@@ -410,8 +351,7 @@ begin
   Bd.ByteWidth      := NElems * SizeOf(Cardinal);
   Bd.Usage          := D3D11_USAGE_STAGING;
   Bd.CPUAccessFlags := D3D11_CPU_ACCESS_READ;
-  if TCreateBuf(VP(FDevice, DEV_CreateBuffer))(
-       Pointer(FDevice), @Bd, nil, FStageBuf) <> 0 then
+  if FDevice.CreateBuffer(Bd, nil, FStageBuf) <> 0 then
   begin
     FLastError := 'CreateBuffer failed for staging buffer';
     Exit;
@@ -422,8 +362,7 @@ begin
   Bd.ByteWidth  := SizeOf(TGPUFlameParams);
   Bd.Usage      := D3D11_USAGE_DEFAULT;
   Bd.BindFlags  := D3D11_BIND_CONSTANT_BUFFER;
-  if TCreateBuf(VP(FDevice, DEV_CreateBuffer))(
-       Pointer(FDevice), @Bd, nil, FConstBuf) <> 0 then
+  if FDevice.CreateBuffer(Bd, nil, FConstBuf) <> 0 then
   begin
     FLastError := 'CreateBuffer failed for constant buffer';
     Exit;
@@ -464,9 +403,6 @@ begin
 end;
 
 function TD3D11FlameRenderer.LoadFlameParams(const CP: TControlPoint; W, H: Integer): Boolean;
-type
-  TUpdSub = procedure(Self: Pointer; pDst: Pointer; Sub: Cardinal;
-    pBox, pSrc: Pointer; RowPitch, DepthPitch: Cardinal); stdcall;
 var
   P: TGPUFlameParams;
   i, N: Integer;
@@ -509,56 +445,40 @@ begin
     P.WeightColor[i].Color  := CP.xform[i].color;
   end;
 
-  TUpdSub(VP(FContext, CTX_UpdateSubresource))(
-    Pointer(FContext), Pointer(FConstBuf), 0, nil, @P, 0, 0);
+  FContext.UpdateSubresource(FConstBuf, 0, nil, @P, 0, 0);
   Result := True;
 end;
 
 procedure TD3D11FlameRenderer.ResetHistogram;
-type
-  TClearUAV = procedure(Self: Pointer; pUAV: Pointer; pVals: PCardinal); stdcall;
 var
-  Zeros: array[0..3] of Cardinal;
+  Zeros: TFourUIntArray;
 begin
   if not Assigned(FHistUAV) then Exit;
   FillChar(Zeros, SizeOf(Zeros), 0);
-  TClearUAV(VP(FContext, CTX_ClearUnorderedAccessViewUint))(
-    Pointer(FContext), Pointer(FHistUAV), @Zeros[0]);
+  FContext.ClearUnorderedAccessViewUint(FHistUAV, Zeros);
 end;
 
 procedure TD3D11FlameRenderer.DispatchBatch;
-type
-  TCSSetShader = procedure(Self, pCS, ppCI: Pointer; NumCI: Cardinal); stdcall;
-  TCSSetCBs    = procedure(Self: Pointer; Slot, Num: Cardinal; ppCBs: PPointer); stdcall;
-  TCSSetUAVs   = procedure(Self: Pointer; Slot, Num: Cardinal; ppUAVs: PPointer; pCounts: PCardinal); stdcall;
-  TDispatch    = procedure(Self: Pointer; X, Y, Z: Cardinal); stdcall;
 var
-  CBPtr, UAVPtr: Pointer;
   Init: Cardinal;
 begin
   if not FInitialized or not Assigned(FShader) or
      not Assigned(FConstBuf) or not Assigned(FHistUAV) then Exit;
 
-  CBPtr  := Pointer(FConstBuf);
-  UAVPtr := Pointer(FHistUAV);
   Init   := $FFFFFFFF;
 
-  TCSSetShader(VP(FContext, CTX_CSSetShader))(Pointer(FContext), Pointer(FShader), nil, 0);
-  TCSSetCBs(VP(FContext, CTX_CSSetConstantBuffers))(Pointer(FContext), 0, 1, @CBPtr);
-  TCSSetUAVs(VP(FContext, CTX_CSSetUnorderedAccessViews))(Pointer(FContext), 0, 1, @UAVPtr, @Init);
-  TDispatch(VP(FContext, CTX_Dispatch))(Pointer(FContext), FDispatchGroups, 1, 1);
+  FContext.CSSetShader(FShader, nil, 0);
+  FContext.CSSetConstantBuffers(0, 1, FConstBuf);
+  FContext.CSSetUnorderedAccessViews(0, 1, FHistUAV, @Init);
+  FContext.Dispatch(FDispatchGroups, 1, 1);
 end;
 
 function TD3D11FlameRenderer.GetCurrentBitmap(W, H: Integer): TBitmap;
 type
-  TCopyRes = procedure(Self, pDst, pSrc: Pointer); stdcall;
-  TMapFn   = function(Self, pRes: Pointer; Sub, MapType, Flags: Cardinal;
-    out M: TD3D11Mapped): HResult; stdcall;
-  TUnmap   = procedure(Self, pRes: Pointer; Sub: Cardinal); stdcall;
   PCardinalArray = ^TCardinalArray;
   TCardinalArray = array[0..MaxInt div SizeOf(Cardinal) - 1] of Cardinal;
 var
-  M: TD3D11Mapped;
+  M: TD3D11_MAPPED_SUBRESOURCE;
   Src: PCardinalArray;
   x, y: Integer;
   Idx: Cardinal;
@@ -578,16 +498,18 @@ begin
   if not FInitialized or not Assigned(FStageBuf) or
      not Assigned(FHistBuf) or (FWidth <> W) or (FHeight <> H) then Exit;
 
-  TCopyRes(VP(FContext, CTX_CopyResource))(
-    Pointer(FContext), Pointer(FStageBuf), Pointer(FHistBuf));
+  FContext.CopyResource(FStageBuf, FHistBuf);
 
-  if TMapFn(VP(FContext, CTX_Map))(
-       Pointer(FContext), Pointer(FStageBuf), 0, D3D11_MAP_READ, 0, M) <> 0 then Exit;
+  if FContext.Map(FStageBuf, 0, D3D11_MAP_READ, 0, M) <> 0 then
+  begin
+    FLastError := 'D3D11 staging buffer Map failed';
+    Exit;
+  end;
 
   Src := PCardinalArray(M.pData);
   if not Assigned(Src) then
   begin
-    TUnmap(VP(FContext, CTX_Unmap))(Pointer(FContext), Pointer(FStageBuf), 0);
+    FContext.Unmap(FStageBuf, 0);
     Exit;
   end;
 
@@ -623,7 +545,7 @@ begin
     end;
   end;
 
-  TUnmap(VP(FContext, CTX_Unmap))(Pointer(FContext), Pointer(FStageBuf), 0);
+  FContext.Unmap(FStageBuf, 0);
 end;
 
 end.
