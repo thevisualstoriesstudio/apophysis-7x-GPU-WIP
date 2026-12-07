@@ -2439,21 +2439,26 @@ begin
 
     // Try GPU progressive render path first
     FlameParams := ConvertControlPointToFlameParams(RenderCP);
-    if Assigned(FGPUHook) and FGPUHook.CanUseGPU(FlameParams) then
+    if Assigned(FGPUHook) then
     begin
       try
-        FGPURendering := True;
-        FGPUUpdateTimer.Enabled := True;
-        // Pass the actual TControlPoint so the GPU gets affine transform data
-        FGPUHook.StartRender(RenderCP, RenderCP.Width, RenderCP.Height);
-        Image.Cursor := crAppStart;
+        // Lazy init: avoid startup crashes by initializing GPU only when first needed
+        FGPUHook.Initialize;
+        if FGPUHook.CanUseGPU(FlameParams) then
+        begin
+          FGPURendering := True;
+          FGPUUpdateTimer.Enabled := True;
+          // Pass the actual TControlPoint so the GPU gets affine transform data
+          FGPUHook.StartRender(RenderCP, RenderCP.Width, RenderCP.Height);
+          Image.Cursor := crAppStart;
+          RenderCP.Free;
+          Exit;
+        end;
       except
         FGPURendering := False;
         FGPUUpdateTimer.Enabled := False;
         Trace1('GPU render failed, falling back to CPU');
       end;
-      RenderCP.Free;
-      Exit;
     end;
 
     // CPU fallback path
@@ -3614,7 +3619,6 @@ begin
   FGPURendering := False;
   try
     FGPUHook := TGPUIntegrationHook.Create;
-    FGPUHook.Initialize;
   except
     FGPUHook := nil;
   end;
@@ -4186,11 +4190,27 @@ begin
     Exit;
   end;
 
-  bm := FGPUHook.Adapter.GetCurrentFrameAsBitmap(Image.Width, Image.Height);
+  if not Assigned(FGPUHook) or not Assigned(FGPUHook.Adapter) then
+  begin
+    FGPUUpdateTimer.Enabled := False;
+    FGPURendering := False;
+    Exit;
+  end;
+
   try
-    Image.Picture.Bitmap.Assign(bm);
-  finally
-    bm.Free;
+    bm := FGPUHook.Adapter.GetCurrentFrameAsBitmap(Image.Width, Image.Height);
+    try
+      Image.Picture.Bitmap.Assign(bm);
+    finally
+      bm.Free;
+    end;
+  except
+    on E: Exception do
+    begin
+      Trace1('GPU timer update failed: ' + E.Message);
+      FGPUUpdateTimer.Enabled := False;
+      FGPURendering := False;
+    end;
   end;
 end;
 
