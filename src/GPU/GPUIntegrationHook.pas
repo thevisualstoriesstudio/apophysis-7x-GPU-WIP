@@ -61,7 +61,6 @@ begin
   
   try
     FAdapter := TGPUApophysisAdapter.Create;
-    FAdapter.InitializeGPUDevice;
     FEnabled := FAdapter.IsGPUAvailable;
   except
     FEnabled := False;
@@ -97,7 +96,7 @@ begin
 
   try
     FAdapter.SetRenderingMode(FRenderingMode);
-    Result := FAdapter.RenderFlame(FlameParams, IterationCount, ImageWidth, ImageHeight);
+    Result := FAdapter.RenderFlameWithGPU(FlameParams, IterationCount, ImageWidth, ImageHeight);
   except
     on E: Exception do
     begin
