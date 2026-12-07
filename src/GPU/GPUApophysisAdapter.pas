@@ -65,6 +65,7 @@ type
     FQualityThreshold: Double;
     FLastCP: TControlPoint;
     FLastWidth, FLastHeight: Integer;
+    FStopped: Boolean;
 
   public
     constructor Create;
@@ -130,10 +131,12 @@ begin
   FLastCP := nil;
   FLastWidth := 0;
   FLastHeight := 0;
+  FStopped := True;
 end;
 
 destructor TGPUApophysisAdapter.Destroy;
 begin
+  FStopped := True;
   FreeAndNil(FFlameRenderer);
   inherited Destroy;
 end;
@@ -147,11 +150,14 @@ begin
     if FFlameRenderer.Initialize then
     begin
       FGPUAvailable := True;
+      FFallbackReason := '';
       Result := True;
     end else
     begin
       FGPUAvailable := False;
-      FFallbackReason := 'D3D11 device creation failed';
+      FFallbackReason := FFlameRenderer.LastError;
+      if FFallbackReason = '' then
+        FFallbackReason := 'D3D11 init failed (driver/device/shader setup)';
     end;
   except
     on E: Exception do
@@ -190,6 +196,7 @@ end;
 procedure TGPUApophysisAdapter.StartGPURender(const CP: TControlPoint; Width, Height: Integer);
 begin
   if not IsGPUAvailable then Exit;
+  FStopped := False;
   FLastCP := CP;
   FLastWidth := Width;
   FLastHeight := Height;
@@ -200,7 +207,7 @@ end;
 
 procedure TGPUApophysisAdapter.DispatchBatch;
 begin
-  if IsGPUAvailable then
+  if IsGPUAvailable and (not FStopped) then
     FFlameRenderer.DispatchBatch;
 end;
 
@@ -253,24 +260,26 @@ end;
 
 procedure TGPUApophysisAdapter.Pause;
 begin
-  { Nothing to pause - GPU batches are timer-driven }
+  FStopped := True;
 end;
 
 procedure TGPUApophysisAdapter.Resume;
 begin
-  { Resume handled by re-enabling timer in Main.pas }
+  if IsGPUAvailable then
+    FStopped := False;
 end;
 
 procedure TGPUApophysisAdapter.Stop;
 begin
-  { Stop: just let timer go idle — no more DispatchBatch calls }
+  FStopped := True;
 end;
 
 function TGPUApophysisAdapter.GetCurrentFrameAsBitmap(Width, Height: Integer): TBitmap;
 begin
   if IsGPUAvailable and Assigned(FFlameRenderer) then
   begin
-    FFlameRenderer.DispatchBatch;
+    if not FStopped then
+      FFlameRenderer.DispatchBatch;
     Result := FFlameRenderer.GetCurrentBitmap(Width, Height);
   end else
   begin

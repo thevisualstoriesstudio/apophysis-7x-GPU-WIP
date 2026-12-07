@@ -58,6 +58,7 @@ type
     FInitialized:  Boolean;
     FWidth, FHeight: Integer;
     FDispatchGroups: Cardinal;
+    FLastError: string;
 
     FD3D11Lib:    HMODULE;
     FCompilerLib: HMODULE;
@@ -73,6 +74,7 @@ type
 
     function Initialize: Boolean;
     function IsAvailable: Boolean;
+    function LastError: string;
 
     procedure LoadFlameParams(const CP: TControlPoint; W, H: Integer);
     procedure DispatchBatch;
@@ -239,6 +241,7 @@ begin
   inherited;
   FInitialized  := False;
   FDispatchGroups := 256;
+  FLastError := '';
 end;
 
 destructor TD3D11FlameRenderer.Destroy;
@@ -255,12 +258,19 @@ end;
 function TD3D11FlameRenderer.LoadD3DLibraries: Boolean;
 begin
   FD3D11Lib := LoadLibrary('d3d11.dll');
-  if FD3D11Lib = 0 then begin Result := False; Exit; end;
+  if FD3D11Lib = 0 then
+  begin
+    FLastError := 'Unable to load d3d11.dll';
+    Result := False;
+    Exit;
+  end;
 
   FCompilerLib := LoadLibrary('d3dcompiler_47.dll');
   if FCompilerLib = 0 then FCompilerLib := LoadLibrary('d3dcompiler_46.dll');
   if FCompilerLib = 0 then FCompilerLib := LoadLibrary('d3dcompiler_43.dll');
 
+  if FCompilerLib = 0 then
+    FLastError := 'Unable to load d3dcompiler_47/46/43.dll';
   Result := (FCompilerLib <> 0);
 end;
 
@@ -271,12 +281,18 @@ var
 begin
   Result := False;
   Fn := TFnD3D11Create(GetProcAddress(FD3D11Lib, 'D3D11CreateDevice'));
-  if not Assigned(Fn) then Exit;
+  if not Assigned(Fn) then
+  begin
+    FLastError := 'D3D11CreateDevice entry point not found';
+    Exit;
+  end;
 
   RequestLevel := D3D_FEATURE_LEVEL_11_0;
   Result := Fn(nil, D3D_DRIVER_TYPE_HARDWARE, 0, 0,
                @RequestLevel, 1, D3D11_SDK_VERSION,
                FDevice, @FeatureLevel, FContext) = 0;
+  if not Result then
+    FLastError := 'D3D11CreateDevice failed for hardware adapter';
 end;
 
 function TD3D11FlameRenderer.CompileFlameShader: Boolean;
@@ -293,7 +309,11 @@ var
 begin
   Result := False;
   Fn := TFnD3DCompile(GetProcAddress(FCompilerLib, 'D3DCompile'));
-  if not Assigned(Fn) then Exit;
+  if not Assigned(Fn) then
+  begin
+    FLastError := 'D3DCompile entry point not found';
+    Exit;
+  end;
 
   Code := nil; Err := nil;
   HR := Fn(PAnsiChar(FLAME_HLSL), Length(FLAME_HLSL), 'FlameShader',
@@ -303,7 +323,13 @@ begin
   if HR <> 0 then
   begin
     if Assigned(Err) then
+    begin
+      FLastError := 'Compute shader compile failed: ' +
+        string(AnsiString(PAnsiChar(TBlobPtr(VP(Err,3))(Pointer(Err)))));
       OutputDebugStringA(TBlobPtr(VP(Err,3))(Pointer(Err)));
+    end
+    else
+      FLastError := 'Compute shader compile failed with HRESULT ' + IntToStr(HR);
     Exit;
   end;
 
@@ -312,6 +338,8 @@ begin
 
   Result := TCreateCS(VP(FDevice, DEV_CreateComputeShader))(
     Pointer(FDevice), BC, BSz, nil, FShader) = 0;
+  if not Result then
+    FLastError := 'CreateComputeShader failed';
 end;
 
 function TD3D11FlameRenderer.CreateGPUBuffers(W, H: Integer): Boolean;
@@ -335,7 +363,11 @@ begin
   Bd.BindFlags      := D3D11_BIND_UNORDERED_ACCESS;
   Bd.MiscFlags      := D3D11_RESOURCE_MISC_BUFFER_ALLOW_RAW_VIEWS;
   if TCreateBuf(VP(FDevice, DEV_CreateBuffer))(
-       Pointer(FDevice), @Bd, nil, FHistBuf) <> 0 then Exit;
+       Pointer(FDevice), @Bd, nil, FHistBuf) <> 0 then
+  begin
+    FLastError := 'CreateBuffer failed for histogram buffer';
+    Exit;
+  end;
 
   FillChar(Ud, SizeOf(Ud), 0);
   Ud.Format      := DXGI_FORMAT_R32_TYPELESS;
@@ -343,7 +375,11 @@ begin
   Ud.NumElements := NElems;
   Ud.Flags       := D3D11_BUFFER_UAV_FLAG_RAW;
   if TCreateUAV(VP(FDevice, DEV_CreateUnorderedAccessView))(
-       Pointer(FDevice), Pointer(FHistBuf), @Ud, FHistUAV) <> 0 then Exit;
+       Pointer(FDevice), Pointer(FHistBuf), @Ud, FHistUAV) <> 0 then
+  begin
+    FLastError := 'CreateUnorderedAccessView failed for histogram buffer';
+    Exit;
+  end;
 
   { --- Staging buffer for CPU readback --- }
   FillChar(Bd, SizeOf(Bd), 0);
@@ -351,7 +387,11 @@ begin
   Bd.Usage          := D3D11_USAGE_STAGING;
   Bd.CPUAccessFlags := D3D11_CPU_ACCESS_READ;
   if TCreateBuf(VP(FDevice, DEV_CreateBuffer))(
-       Pointer(FDevice), @Bd, nil, FStageBuf) <> 0 then Exit;
+       Pointer(FDevice), @Bd, nil, FStageBuf) <> 0 then
+  begin
+    FLastError := 'CreateBuffer failed for staging buffer';
+    Exit;
+  end;
 
   { --- Constant buffer (592 bytes, multiple of 16) --- }
   FillChar(Bd, SizeOf(Bd), 0);
@@ -359,7 +399,11 @@ begin
   Bd.Usage      := D3D11_USAGE_DEFAULT;
   Bd.BindFlags  := D3D11_BIND_CONSTANT_BUFFER;
   if TCreateBuf(VP(FDevice, DEV_CreateBuffer))(
-       Pointer(FDevice), @Bd, nil, FConstBuf) <> 0 then Exit;
+       Pointer(FDevice), @Bd, nil, FConstBuf) <> 0 then
+  begin
+    FLastError := 'CreateBuffer failed for constant buffer';
+    Exit;
+  end;
 
   FWidth := W;  FHeight := H;
   Result := True;
@@ -369,13 +413,16 @@ function TD3D11FlameRenderer.Initialize: Boolean;
 begin
   Result := False;
   if FInitialized then begin Result := True; Exit; end;
+  FLastError := '';
   try
-    if not LoadD3DLibraries  then Exit;
+    if not LoadD3DLibraries then Exit;
     if not CreateD3D11Device then Exit;
     if not CompileFlameShader then Exit;
     FInitialized := True;
     Result := True;
   except
+    on E: Exception do
+      FLastError := 'Initialize exception: ' + E.Message;
     Result := False;
   end;
 end;
@@ -383,6 +430,11 @@ end;
 function TD3D11FlameRenderer.IsAvailable: Boolean;
 begin
   Result := FInitialized;
+end;
+
+function TD3D11FlameRenderer.LastError: string;
+begin
+  Result := FLastError;
 end;
 
 procedure TD3D11FlameRenderer.LoadFlameParams(const CP: TControlPoint; W, H: Integer);

@@ -373,6 +373,7 @@ type
     FGPUHook: TGPUIntegrationHook;
     FGPUUpdateTimer: TTimer;
     FGPURendering: Boolean;
+    FShuttingDown: Boolean;
 
     FMouseMoveState: TMouseMoveState;
     FSelectRect, FClickRect: TRect;
@@ -2444,8 +2445,11 @@ begin
       try
         // Lazy init: avoid startup crashes by initializing GPU only when first needed
         FGPUHook.Initialize;
+        if not Assigned(FGPUHook.Adapter) then
+          Trace1('GPU unavailable: adapter creation failed');
         if FGPUHook.CanUseGPU(FlameParams) then
         begin
+          Trace1('GPU progressive viewport rendering active');
           FGPURendering := True;
           FGPUUpdateTimer.Enabled := True;
           // Pass the actual TControlPoint so the GPU gets affine transform data
@@ -2453,6 +2457,12 @@ begin
           Image.Cursor := crAppStart;
           RenderCP.Free;
           Exit;
+        end else
+        begin
+          if Assigned(FGPUHook.Adapter) then
+            Trace1('GPU fallback to CPU: ' + FGPUHook.Adapter.FallbackReason)
+          else
+            Trace1('GPU fallback to CPU: adapter unavailable');
         end;
       except
         FGPURendering := False;
@@ -3616,6 +3626,7 @@ begin
   SplashWindow.Free;
 
   // Initialize GPU hook (non-fatal — falls back to CPU if unavailable)
+  FShuttingDown := False;
   FGPURendering := False;
   try
     FGPUHook := TGPUIntegrationHook.Create;
@@ -3680,6 +3691,21 @@ begin
 {$else}
   ScriptEditor.Stopped := True;
 {$endif}
+  FShuttingDown := True;
+  if Assigned(FGPUUpdateTimer) then
+  begin
+    FGPUUpdateTimer.Enabled := False;
+    FGPUUpdateTimer.OnTimer := nil;
+  end;
+  if FGPURendering then
+  begin
+    try
+      if Assigned(FGPUHook) then FGPUHook.Stop;
+    except
+      { ignore shutdown exceptions }
+    end;
+    FGPURendering := False;
+  end;
   HtmlHelp(0, nil, HH_CLOSE_ALL, 0);
   { To capture secondary window positions }
   if EditForm.visible then EditForm.Close;
@@ -3723,9 +3749,19 @@ end;
 
 procedure TMainForm.FormDestroy(Sender: TObject);
 begin
+  FShuttingDown := True;
+  if Assigned(FGPUUpdateTimer) then
+  begin
+    FGPUUpdateTimer.Enabled := False;
+    FGPUUpdateTimer.OnTimer := nil;
+  end;
   if FGPURendering then
   begin
-    if Assigned(FGPUHook) then FGPUHook.Stop;
+    try
+      if Assigned(FGPUHook) then FGPUHook.Stop;
+    except
+      { ignore shutdown exceptions }
+    end;
     FGPURendering := False;
   end;
   if Assigned(FGPUUpdateTimer) then FreeAndNil(FGPUUpdateTimer);
@@ -4184,9 +4220,15 @@ procedure TMainForm.OnGPUUpdateTimer(Sender: TObject);
 var
   bm: TBitmap;
 begin
-  if not FGPURendering then
+  if FShuttingDown or (csDestroying in ComponentState) then
   begin
     FGPUUpdateTimer.Enabled := False;
+    Exit;
+  end;
+
+  FGPUUpdateTimer.Enabled := False;
+  if not FGPURendering then
+  begin
     Exit;
   end;
 
@@ -4208,9 +4250,19 @@ begin
     on E: Exception do
     begin
       Trace1('GPU timer update failed: ' + E.Message);
-      FGPUUpdateTimer.Enabled := False;
       FGPURendering := False;
+      try
+        if Assigned(FGPUHook) then FGPUHook.Stop;
+      except
+        { ignore stop exceptions in timer }
+      end;
     end;
+  end;
+
+  if (not FShuttingDown) and FGPURendering then
+  begin
+    if Assigned(FGPUUpdateTimer) and not (csDestroying in ComponentState) then
+      FGPUUpdateTimer.Enabled := True;
   end;
 end;
 
