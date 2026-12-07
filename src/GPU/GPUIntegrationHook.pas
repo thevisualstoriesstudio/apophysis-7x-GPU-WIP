@@ -133,3 +133,5 @@ begin
   if FAdapter <> nil then FAdapter.Stop;
 end;
 
+end.
+
